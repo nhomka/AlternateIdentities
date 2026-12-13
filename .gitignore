@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+coverage/
+.wrangler/
+.dev.vars
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+Thumbs.db
+playwright-report/
+test-results/
+.vscode/*
+!.vscode/extensions.json
