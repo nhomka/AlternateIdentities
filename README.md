@@ -2,7 +2,18 @@
 
 A party game for friends: everyone secretly plays a made-up persona in a shared group chat, schemes in private side chats, plays host-triggered minigames, and votes on **which friend is behind each persona**.
 
-Status: **planning**. Web first; iOS and Android later.
+Status: **Milestone 1** (rooms, lobby, real profiles). Web first; iOS and Android later.
+
+## Quick start
+
+Requires Node 22+ and pnpm (`corepack enable`).
+
+```bash
+pnpm install
+pnpm dev
+```
+
+Open http://localhost:5173. To test with several players, use separate browser profiles or a private window (each gets its own anonymous device identity). Phones on the same Wi-Fi can use the "Network" URL that Vite prints. See `CLAUDE.md` for all commands and the code layout.
 
 - [Project plan](docs/project-plan.md)
 - [UI reference](docs/ui-reference.md)
@@ -10,4 +21,4 @@ Status: **planning**. Web first; iOS and Android later.
 - [Dev environment & Claude Code guide](docs/dev-environment-guide.md)
 - [Architecture decisions](docs/adr/)
 
-Inspired by the *Game Changer* episode "Ratfish" (Dropout) and *The Circle*. Not affiliated with or endorsed by either.
+Inspired by the _Game Changer_ episode "Ratfish" (Dropout) and _The Circle_. Not affiliated with or endorsed by either.
