@@ -1,0 +1,47 @@
+.pill {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 6px 16px 6px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  list-style: none;
+  min-height: 56px;
+}
+
+.name {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 1.1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.offline .name {
+  color: var(--text-dim);
+}
+
+.tag {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  border: 1px solid var(--surface-hover);
+  border-radius: var(--radius-pill);
+  padding: 2px 8px;
+}
+
+.host {
+  color: var(--label-strong);
+  border-color: var(--rule);
+}
+
+.action {
+  margin-left: auto;
+  flex: none;
+}
