@@ -1,6 +1,6 @@
 # ADR 0004: Hosting and playtest readiness (Milestone 4)
 
-- **Status:** Proposed
+- **Status:** Proposed (owner answers recorded 2026-12-14; awaiting acceptance)
 - **Date:** 2026-12-14
 - **Deciders:** project owner (review/approve), Claude (author)
 - **Builds on:** ADR 0001 (Cloudflare Worker + one Durable Object per room, R2 for media), ADR 0003 (game loop, timers via the Durable Object alarm)
@@ -48,7 +48,7 @@ The app already deploys as **one Worker**: it serves the web app's static files,
 4. Set the room-creation code (see §2): `pnpm --filter @ai/server exec wrangler secret put ROOM_CREATE_CODE`.
 5. `pnpm run deploy`, then open the URL it prints.
 
-After that, every deploy is just step 5. Deploying from GitHub Actions on merge is possible later. It needs a Cloudflare API token stored as a GitHub secret (Q5).
+After that, every deploy is just step 5. **Automatic deploys on merge to `main` come after the first playtests** (owner, Q5). The owner will create a Cloudflare API token and store it as a GitHub secret; that work gets its own small PR.
 
 **A smoke test against production.** `pnpm e2e:prod <url>` runs the full-game Playwright test against the deployed URL. It creates a throwaway room, which deletes itself after 3 days. This confirms the real deployment (Durable Objects, R2, WebSockets through Cloudflare) works before friends arrive.
 
@@ -77,11 +77,11 @@ Workers observability is on (ADR 0001). Today nothing calls `console.log`, but C
 
 The host stays in charge, but nobody should have to wait on the host for an obvious next step. All automatic steps are **server deadlines** on the existing alarm (`core.tick()`), so they keep working if the host's phone sleeps.
 
-| After…                    | Today                                    | Proposed                                                                                                                                        |
-| ------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| A vote closes (not final) | Waits for "Start round n"                | **Results intermission** of 20 seconds (Q2), with a countdown on screen, then the next round starts automatically. The host can start it early. |
-| The final vote closes     | Waits for "Reveal"                       | **Drumroll** of 10 seconds (Q3), "Revealing in 10…", then the reveal. The host can reveal now.                                                  |
-| Chat stage                | Host starts the vote, or the round timer | Unchanged. Timers stay off by default (owner, ADR 0003 Q6). This is the one step that still needs the host when no round timer is set.          |
+| After…                    | Today                                    | Proposed                                                                                                                                               |
+| ------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A vote closes (not final) | Waits for "Start round n"                | **Results intermission** of 15 seconds (owner, Q2), with a countdown on screen, then the next round starts automatically. The host can start it early. |
+| The final vote closes     | Waits for "Reveal"                       | **Drumroll** of 5 seconds (owner, Q3), "Revealing in 5…", then the reveal. The host can reveal now.                                                    |
+| Chat stage                | Host starts the vote, or the round timer | Unchanged. Timers stay off by default (owner, ADR 0003 Q6). This is the one step that still needs the host when no round timer is set.                 |
 
 - **Chat during the intermission is closed** (Q2). Today chat is open during results, and then the round-start card says "Chat is open again", which contradicts it (#7). Closing chat until the next round makes "Chat is open again" true. The results screen is short anyway.
 - **Secrecy:** these deadlines are the same for everyone and come only from public events (a vote closing). Nothing new reveals anything per player. In particular, no "has seen their results" signal is added.
@@ -122,7 +122,7 @@ Announcement cards are modal today, so a prompt steals focus from someone typing
 
 - **Workers Paid from day one ($5/month):** higher limits, but nothing in a playtest needs them. Free-plan limits fail safely instead of billing. Upgrade before launch.
 - **Other hosts (Fly.io, Render, a VPS):** we'd give up the Durable Object model that the whole server is built on (ADR 0001). No.
-- **Auto-advance when everyone has dismissed their results:** feels responsive, but it adds a per-player "seen" signal: new traffic, new timing information, and new rules to test for secrecy. A fixed short intermission is simpler and equally fair.
+- **Auto-advance when everyone has dismissed their results:** feels responsive, but it adds a per-player "seen" signal: new traffic, new timing information, and new rules to test for secrecy. A fixed short intermission (15 s) is simpler and equally fair.
 - **Accounts or invite-only rooms for abuse protection:** too heavy for "no login" (ADR 0001). A shared creation code does the job during playtests.
 
 ## Consequences
@@ -141,3 +141,13 @@ Announcement cards are modal today, so a prompt steals focus from someone typing
 5. **Deploys:** manual by you (`pnpm run deploy`) for now, or set up automatic deploys on merge to `main` (you'd create a Cloudflare API token and add it as a GitHub secret)?
 6. **Announcements:** prompts and "round started" become banners; vote-opened and results stay as cards. OK?
 7. **Room-creation code during playtests:** yes, so only people you give the code to can create rooms? (Joining stays open to anyone with a room code.)
+
+## Owner answers (2026-12-14, PR #14)
+
+1. **Domain:** start with the free `workers.dev` URL.
+2. **Results intermission:** **15 seconds**, chat closed, then the next round starts automatically; the host can skip ahead.
+3. **Final reveal:** **5-second** drumroll, then the reveal; the host can skip ahead.
+4. **Logs:** yes: per-request logs off, error logs on.
+5. **Deploys:** manual by the owner for now. **After the first playtests, set up automatic deploys on merge to `main`.**
+6. **Announcements:** agreed: prompts and "round started" become banners; vote-opened and results stay as cards.
+7. **Room-creation code:** yes.
