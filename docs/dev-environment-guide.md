@@ -6,15 +6,16 @@
 
 ## 1. The big picture: two ways to work with me
 
-| | **Cloud sessions** (what we're using right now) | **Local sessions** (Claude Code on your computer) |
-|---|---|---|
-| Where code runs | A temporary Linux container in the cloud | Your machine |
-| Access to your files | None, unless you share a folder through Remote Control (see §4) | The folder you launch in, plus any folders you add |
-| Where work ends up | A **GitHub repo**: I push branches and you review PRs | Directly in your local folders |
-| Good for | Long tasks, working from your phone or browser, nothing installed locally | Running the app on your machine, local files outside the repo, fast iteration |
-| Container lifetime | Ephemeral: anything not pushed to GitHub is lost | Persistent |
+|                      | **Cloud sessions** (what we're using right now)                           | **Local sessions** (Claude Code on your computer)                             |
+| -------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Where code runs      | A temporary Linux container in the cloud                                  | Your machine                                                                  |
+| Access to your files | None, unless you share a folder through Remote Control (see §4)           | The folder you launch in, plus any folders you add                            |
+| Where work ends up   | A **GitHub repo**: I push branches and you review PRs                     | Directly in your local folders                                                |
+| Good for             | Long tasks, working from your phone or browser, nothing installed locally | Running the app on your machine, local files outside the repo, fast iteration |
+| Container lifetime   | Ephemeral: anything not pushed to GitHub is lost                          | Persistent                                                                    |
 
 **Recommendation:** use both. GitHub is the source of truth.
+
 - **Cloud sessions** for building features: I write code, run tests and Playwright screenshots, and push a branch. You review on GitHub.
 - **Local Claude Code** (or Remote Control) when you want to run things on your machine, work with private files (like the show screenshots), or try the app on your own phone over Wi-Fi.
 
@@ -37,18 +38,19 @@ Which OS are you on? These steps cover **macOS** and **Windows**. I'll tailor th
 
 ### 2.1 Core tools
 
-| Tool | Why | macOS | Windows |
-|---|---|---|---|
-| **Git** | Version control | `xcode-select --install` (or Homebrew `brew install git`) | Install **Git for Windows** (git-scm.com). Claude Code on Windows needs it |
-| **Homebrew** (mac) / **winget** (Windows) | Package manager | brew.sh | Built into Windows 10/11 |
-| **GitHub CLI `gh`** | Auth, PR review from the terminal | `brew install gh` | `winget install GitHub.cli` |
-| **Node.js LTS** via a version manager | Our stack is TypeScript/Node | `brew install fnm` then `fnm install --lts` | `winget install Schniz.fnm` then `fnm install --lts` |
-| **pnpm** | Package manager for the monorepo | `corepack enable` (ships with Node) | same |
-| **VS Code** | Reviewing diffs, plus the Claude Code extension | `brew install --cask visual-studio-code` | `winget install Microsoft.VisualStudioCode` |
-| **Chrome** | Testing the app, dev tools | — | — |
-| **A good terminal** | — | iTerm2 or Ghostty (optional; the built-in Terminal is fine) | Windows Terminal (default on Windows 11) |
+| Tool                                      | Why                                             | macOS                                                       | Windows                                                                    |
+| ----------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------- |
+| **Git**                                   | Version control                                 | `xcode-select --install` (or Homebrew `brew install git`)   | Install **Git for Windows** (git-scm.com). Claude Code on Windows needs it |
+| **Homebrew** (mac) / **winget** (Windows) | Package manager                                 | brew.sh                                                     | Built into Windows 10/11                                                   |
+| **GitHub CLI `gh`**                       | Auth, PR review from the terminal               | `brew install gh`                                           | `winget install GitHub.cli`                                                |
+| **Node.js LTS** via a version manager     | Our stack is TypeScript/Node                    | `brew install fnm` then `fnm install --lts`                 | `winget install Schniz.fnm` then `fnm install --lts`                       |
+| **pnpm**                                  | Package manager for the monorepo                | `corepack enable` (ships with Node)                         | same                                                                       |
+| **VS Code**                               | Reviewing diffs, plus the Claude Code extension | `brew install --cask visual-studio-code`                    | `winget install Microsoft.VisualStudioCode`                                |
+| **Chrome**                                | Testing the app, dev tools                      | —                                                           | —                                                                          |
+| **A good terminal**                       | —                                               | iTerm2 or Ghostty (optional; the built-in Terminal is fine) | Windows Terminal (default on Windows 11)                                   |
 
 Then log in to GitHub:
+
 ```bash
 gh auth login
 ```
@@ -64,14 +66,17 @@ Cloudflare's `wrangler` CLI (if we pick Durable Objects) gets installed as a pro
 ### 2.2 Install Claude Code
 
 macOS / Linux / WSL:
+
 ```bash
 curl -fsSL https://claude.ai/install.sh | bash
 ```
 Windows (PowerShell):
+
 ```bash
 irm https://claude.ai/install.ps1 | iex
 ```
 Then run `claude` in any folder and sign in with your Claude account. Options:
+
 - **Claude Desktop app** (Mac/Windows): includes Claude Code, and is the easiest way to manage Remote Control folders (§4).
 - **VS Code extension "Claude Code":** shows my proposed edits as **native VS Code diffs**. Best review experience for you.
 
@@ -108,20 +113,24 @@ Planning docs live in `docs/` in this repo. Legal notes and the show screenshots
 ## 4. Giving me access to specific folders
 
 ### Option A: run Claude Code locally (simplest)
+
 ```bash
 cd ~/dev/<game-name>
 ```
 ```bash
 claude --add-dir ~/dev/<game-name>-workspace
 ```
+
 - I can read and write the launch folder plus any `--add-dir` folders, and **nothing else** (unless you approve it).
 - Add a folder mid-session with `/add-dir <path>`.
 - To make the workspace folder a permanent part of the project, add it to `.claude/settings.json`:
+
   ```json
   { "permissions": { "additionalDirectories": ["../<game-name>-workspace"] } }
   ```
 
 ### Option B: Remote Control (lets cloud/app sessions use a local folder)
+
 - **Desktop app:** Settings → Claude Code → Remote Control → choose the folders to share.
 - **Or terminal:** run `claude remote-control` inside the folder. It then shows up in the Claude app.
 - A cloud session like this one can then ask to attach to that folder; you approve each attach. (Right now I see **no shared folders** on your account, which is expected.)
@@ -132,19 +141,21 @@ claude --add-dir ~/dev/<game-name>-workspace
 ## 5. Getting the most out of Claude Code (vs. Copilot CLI)
 
 ### Essentials
-| Thing | What it does |
-|---|---|
-| **`CLAUDE.md`** | Project instructions I load every session: stack, commands, conventions, "never do X." I'll create one in the repo. `/init` generates a starter; `/memory` edits it. |
+
+| Thing                                                         | What it does                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`CLAUDE.md`**                                               | Project instructions I load every session: stack, commands, conventions, "never do X." I'll create one in the repo. `/init` generates a starter; `/memory` edits it.                                                                          |
 | **Permission modes** (Shift+Tab locally; dropdown in the app) | **Plan** = I investigate and propose a plan, with no edits until you approve. **Accept edits** = file edits without prompts. **Auto** = most actions without prompts. **For you as reviewer: use Plan mode for any architecture-level task.** |
-| **Allow rules** in `.claude/settings.json` | Pre-approve safe commands (`pnpm test`, `pnpm lint`, `git status`) so you're not clicking "yes" constantly. Committed to the repo, so cloud sessions get them too. |
-| **Esc** / **Esc Esc** | Interrupt me / jump back to an earlier message to rewind and redirect |
-| **`/rewind`** | Restore code and conversation to a checkpoint |
-| **`/clear`** and **`/compact`** | Fresh context between unrelated tasks / summarize a long session |
-| **`@path/to/file`** | Point me at specific files |
-| **Paste images** | Screenshots straight into the prompt, as you just did. Great for UI feedback |
-| **`claude --continue`** / **`--resume`** | Pick up the last session / choose one from a list |
+| **Allow rules** in `.claude/settings.json`                    | Pre-approve safe commands (`pnpm test`, `pnpm lint`, `git status`) so you're not clicking "yes" constantly. Committed to the repo, so cloud sessions get them too.                                                                            |
+| **Esc** / **Esc Esc**                                         | Interrupt me / jump back to an earlier message to rewind and redirect                                                                                                                                                                         |
+| **`/rewind`**                                                 | Restore code and conversation to a checkpoint                                                                                                                                                                                                 |
+| **`/clear`** and **`/compact`**                               | Fresh context between unrelated tasks / summarize a long session                                                                                                                                                                              |
+| **`@path/to/file`**                                           | Point me at specific files                                                                                                                                                                                                                    |
+| **Paste images**                                              | Screenshots straight into the prompt, as you just did. Great for UI feedback                                                                                                                                                                  |
+| **`claude --continue`** / **`--resume`**                      | Pick up the last session / choose one from a list                                                                                                                                                                                             |
 
 ### Review-focused workflow (my suggestion for you)
+
 1. **One feature = one branch = one PR.** I push to `claude/<feature>` branches. Tell me once if you want me to open PRs automatically (I don't by default).
 2. **Plan first:** ask for an ADR or plan in Plan mode → you approve or edit → I implement.
 3. **Built-in review commands:** `/code-review` (bug hunting), `/security-review`, `/simplify`. Run them on my own diffs before you review, too.
@@ -153,6 +164,7 @@ claude --add-dir ~/dev/<game-name>-workspace
 6. **Optional:** install the Claude GitHub App (`/install-github-app` locally) so you can comment `@claude fix this` directly on PR lines.
 
 ### Power features worth learning later
+
 - **Custom commands/skills** (`.claude/skills/`): e.g. a `/playtest-build` that builds, deploys a preview and posts the link.
 - **Hooks:** e.g. auto-run Prettier after every edit I make (configured in settings, so it's guaranteed, not left to me).
 - **Subagents / parallel sessions:** several cloud sessions on different features at once, each on its own branch.

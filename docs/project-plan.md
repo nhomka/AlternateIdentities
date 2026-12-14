@@ -9,7 +9,7 @@
 
 A party game for a group of friends who already know each other and know who's playing. Each friend secretly plays a made-up **persona**. Everyone talks in a shared group chat as their persona and can open private side chats. Through the game, a host's prompts trigger conversations and minigames, like drawing. At set points everyone votes on **which friend is behind each persona**. You score by guessing right and by staying hidden.
 
-It takes the core of Dropout's *Game Changer* episode "Ratfish" (itself built on *The Circle*). We leave out the mole ("Ratfish") role for now, and since every player is a known friend, the guessing is about style and behavior, not about who's in the game.
+It takes the core of Dropout's _Game Changer_ episode "Ratfish" (itself built on _The Circle_). We leave out the mole ("Ratfish") role for now, and since every player is a known friend, the guessing is about style and behavior, not about who's in the game.
 
 **Platform strategy:** web first, built so the same product can later ship on iOS and Android.
 
@@ -22,15 +22,17 @@ It takes the core of Dropout's *Game Changer* episode "Ratfish" (itself built on
 ## 2. Reference: what "Ratfish" was
 
 Confirmed from episode listings and fan-wiki snippets:
-- *Game Changer* Season 6, Ep. 8–9 (June 2024), hosted by Sam Reich. Seven contestants.
+
+- _Game Changer_ Season 6, Ep. 8–9 (June 2024), hosted by Sam Reich. Seven contestants.
 - Players "choose to not be true to themselves, and to be someone else": each plays a fake character.
 - Goal: work out **who** is playing the other characters while not being identified yourself.
-- Scoring: points for working out *which cast members* are playing, and more points for matching each person to the **right character**.
+- Scoring: points for working out _which cast members_ are playing, and more points for matching each person to the **right character**.
 - Host-run segments included **icebreaker questions** and **Two Truths and a Lie**.
 - One player (Ally) played a persona called "Brennan Lee Mulligan," pretending the real Brennan hadn't bothered to make a fake persona. That kind of double-bluff is a big part of the fun, and the design should allow it.
 - Part 2: the remaining players hunt for the **Ratfish**, a hidden extra player (out of scope for us).
 
 **From your screenshots** (full analysis in `ui-reference.md`):
+
 - Persona profile card fields: **name, pronouns, age, profession, location, bio**.
 - General chat: roster sidebar + bubbles; image posts (a painting) appear in chat.
 - Private chats use the same layout; the **host DMs players**, including a typing indicator.
@@ -43,18 +45,18 @@ Confirmed from episode listings and fan-wiki snippets:
 
 ## 3. Glossary (the domain model)
 
-| Term | Meaning |
-|---|---|
-| **Room** | One game session. Joined with a short code or link. |
-| **Host** | The person who created the room. Controls when things happen. Can also play (default) or act only as game master. |
-| **Player** | A real person in the room. Has a **real profile**: name and photo/avatar, which everyone can see. |
-| **Persona** | A player's secret identity: name, avatar, optional bio. Everyone sees it; nobody knows its owner. |
-| **Main Chat** | The group chat where all personas talk. |
-| **Side Chat** | A private chat between 2+ personas, started by any persona. Persona to persona, never player to player. |
-| **Event / Prompt** | Something the host fires or a schedule triggers: an announcement, a question, a minigame, a vote, results. |
-| **Minigame** | A self-contained activity (drawing pad, Two Truths and a Lie, caption this, etc.) that plugs into the event system. |
-| **Vote** | Each player matches every persona (except their own) to a player. |
-| **Reveal** | Showing vote results, and finally the true persona ↔ player mapping. |
+| Term               | Meaning                                                                                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| **Room**           | One game session. Joined with a short code or link.                                                                 |
+| **Host**           | The person who created the room. Controls when things happen. Can also play (default) or act only as game master.   |
+| **Player**         | A real person in the room. Has a **real profile**: name and photo/avatar, which everyone can see.                   |
+| **Persona**        | A player's secret identity: name, avatar, optional bio. Everyone sees it; nobody knows its owner.                   |
+| **Main Chat**      | The group chat where all personas talk.                                                                             |
+| **Side Chat**      | A private chat between 2+ personas, started by any persona. Persona to persona, never player to player.             |
+| **Event / Prompt** | Something the host fires or a schedule triggers: an announcement, a question, a minigame, a vote, results.          |
+| **Minigame**       | A self-contained activity (drawing pad, Two Truths and a Lie, caption this, etc.) that plugs into the event system. |
+| **Vote**           | Each player matches every persona (except their own) to a player.                                                   |
+| **Reveal**         | Showing vote results, and finally the true persona ↔ player mapping.                                                |
 
 ---
 
@@ -88,6 +90,7 @@ CREATE ROOM (host) ──► LOBBY: players join by code/link
 ## 5. Feature list and phases
 
 ### MVP (Phase 1–3): "we can play a real game with friends"
+
 - Create a room, join by code or link, **no login** (device token, see §7.3)
 - Host role with a host control panel
 - Real profile: name + photo (upload, or pick or generate a default avatar)
@@ -102,13 +105,15 @@ CREATE ROOM (host) ──► LOBBY: players join by code/link
 - Mobile-first responsive web UI
 
 ### Phase 4: first minigame
+
 - **Drawing pad.** Players draw for a prompt; drawings are posted under the persona; optional voting on drawings. This proves the minigame plugin system works.
 
 ### Later
+
 - Scheduled and auto-run events (timer-driven rounds, a "game script" picked before the game)
 - More minigames: Two Truths and a Lie, caption this, "which persona said it," polls
 - Persona avatar drawn with the drawing pad, or AI-generated
-- Elimination / "blocking" variant (*The Circle*-style)
+- Elimination / "blocking" variant (_The Circle_-style)
 - Mole / Ratfish role
 - Game recap export (shareable highlight reel of the chat)
 - Optional accounts (history, friend groups, cross-device)
@@ -120,22 +125,22 @@ CREATE ROOM (host) ──► LOBBY: players join by code/link
 
 These shape the code. A recommendation follows each.
 
-1. ✅ **Decided: the host is always a player and has zero inside information.** Host powers are limited to the *flow*: start game, trigger votes, set round timers, trigger prompts and set their frequency, start minigames, end the game, kick/manage the lobby. The host panel never shows ownership, vote contents before the reveal, or private-chat contents. Results and prompts are delivered by an automated **"Host" system sender** (as Sam's DMs were on the show), so no human needs to see secret data. (A non-playing "game master" mode is dropped from scope.)
-2. **How does a round end?** Timer / number of prompts / host button. → *Rec:* host button for MVP; build the event engine so timers and scripts fit in later.
+1. ✅ **Decided: the host is always a player and has zero inside information.** Host powers are limited to the _flow_: start game, trigger votes, set round timers, trigger prompts and set their frequency, start minigames, end the game, kick/manage the lobby. The host panel never shows ownership, vote contents before the reveal, or private-chat contents. Results and prompts are delivered by an automated **"Host" system sender** (as Sam's DMs were on the show), so no human needs to see secret data. (A non-playing "game master" mode is dropped from scope.)
+2. **How does a round end?** Timer / number of prompts / host button. → _Rec:_ host button for MVP; build the event engine so timers and scripts fit in later.
 3. **What do players learn after each vote?** (The show sent each player their own score privately, i.e. option (b).) This is the most important tuning knob. Options:
    - (a) Nothing until the end
    - (b) Each player privately learns how many of their guesses were right (Mastermind-style)
    - (c) Public: how many people guessed each persona correctly
    - (d) Public: whether the majority guess for each persona was right
    - (e) Individual reveal of the most-guessed persona (Circle-style "blocking")
-   → *Rec:* (b) + (c). It keeps tension up and gives people things to deduce.
-4. **Scoring.** E.g., +1 per correct match, plus a "hidden" bonus for each player who failed to identify you. Do later votes count more? → *Rec:* start simple; tune after playtests.
-5. **Can you change persona mid-game?** → *Rec:* no.
-6. **Can personas impersonate real players** (the "Brennan" double-bluff, which is in the screenshots)? → *Rec:* yes, it's the best part. Maybe the persona can't use another player's actual uploaded photo.
-7. **Who can start side chats, and can others see they exist?** E.g., "Persona A and Persona B are talking privately." → *Rec:* any persona can start one; existence is hidden by default; host option to show it (that creates paranoia, which is fun).
-8. **In-person vs. remote play?** In the same room, a face gives you away. → *Rec:* design for remote and for "same room with phones," and add a "type in silence" tip on the start screen.
-9. **Group size?** → *Rec:* 4–10 for MVP.
-10. **Game length?** → *Rec:* aim for 30–60 minutes with 3 rounds by default.
+     → _Rec:_ (b) + (c). It keeps tension up and gives people things to deduce.
+4. **Scoring.** E.g., +1 per correct match, plus a "hidden" bonus for each player who failed to identify you. Do later votes count more? → _Rec:_ start simple; tune after playtests.
+5. **Can you change persona mid-game?** → _Rec:_ no.
+6. **Can personas impersonate real players** (the "Brennan" double-bluff, which is in the screenshots)? → _Rec:_ yes, it's the best part. Maybe the persona can't use another player's actual uploaded photo.
+7. **Who can start side chats, and can others see they exist?** E.g., "Persona A and Persona B are talking privately." → _Rec:_ any persona can start one; existence is hidden by default; host option to show it (that creates paranoia, which is fun).
+8. **In-person vs. remote play?** In the same room, a face gives you away. → _Rec:_ design for remote and for "same room with phones," and add a "type in silence" tip on the start screen.
+9. **Group size?** → _Rec:_ 4–10 for MVP.
+10. **Game length?** → _Rec:_ aim for 30–60 minutes with 3 rounds by default.
 
 ---
 
@@ -144,6 +149,7 @@ These shape the code. A recommendation follows each.
 ### 7.1 The non-negotiable: secrecy is enforced by the server
 
 The whole game depends on **nobody being able to find out who owns a persona**, including friends who open browser dev tools. That means:
+
 - The persona → player mapping lives **only on the server**. Clients get messages tagged with `personaId`, never `playerId`.
 - A client only ever knows **its own** persona.
 - Watch for **metadata leaks**:
@@ -157,17 +163,17 @@ The whole game depends on **nobody being able to find out who owns a persona**, 
 
 ### 7.2 Recommended stack
 
-| Layer | Recommendation | Why | Alternatives |
-|---|---|---|---|
-| Language | **TypeScript** everywhere | Shared types between client and server; one language | — |
-| Client (web) | **React + Vite**, installable PWA | Fast to build; chat and canvas UIs are easy on the web | Next.js (SSR isn't needed for an app behind a room code) |
-| Mobile, later | **Capacitor** wrapping the same web app | Reuses ~100% of the code; canvas drawing works in the webview; push and camera via plugins | Expo / React Native (more native feel, but a partial rewrite of the UI) |
-| Realtime server | **One stateful process per room**: Cloudflare Durable Objects (via PartyKit/PartyServer) **or** Node + Socket.IO / Colyseus | A room is a natural single-owner state machine; server-authoritative secrecy | Supabase/Firebase realtime (possible, but secrecy rules are harder to get right) |
-| Persistence | Room state in the room process. Postgres (e.g., Neon/Supabase) only if we want history | MVP rooms can be short-lived | — |
-| Media | Object storage (Cloudflare R2 / S3) with server-issued upload URLs; EXIF stripped | Avatars and drawings | — |
-| Drawing | HTML canvas + pointer events (or `perfect-freehand` for nice strokes) | Works on touch and mouse | tldraw (heavier) |
+| Layer           | Recommendation                                                                                                              | Why                                                                                        | Alternatives                                                                     |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Language        | **TypeScript** everywhere                                                                                                   | Shared types between client and server; one language                                       | —                                                                                |
+| Client (web)    | **React + Vite**, installable PWA                                                                                           | Fast to build; chat and canvas UIs are easy on the web                                     | Next.js (SSR isn't needed for an app behind a room code)                         |
+| Mobile, later   | **Capacitor** wrapping the same web app                                                                                     | Reuses ~100% of the code; canvas drawing works in the webview; push and camera via plugins | Expo / React Native (more native feel, but a partial rewrite of the UI)          |
+| Realtime server | **One stateful process per room**: Cloudflare Durable Objects (via PartyKit/PartyServer) **or** Node + Socket.IO / Colyseus | A room is a natural single-owner state machine; server-authoritative secrecy               | Supabase/Firebase realtime (possible, but secrecy rules are harder to get right) |
+| Persistence     | Room state in the room process. Postgres (e.g., Neon/Supabase) only if we want history                                      | MVP rooms can be short-lived                                                               | —                                                                                |
+| Media           | Object storage (Cloudflare R2 / S3) with server-issued upload URLs; EXIF stripped                                           | Avatars and drawings                                                                       | —                                                                                |
+| Drawing         | HTML canvas + pointer events (or `perfect-freehand` for nice strokes)                                                       | Works on touch and mouse                                                                   | tldraw (heavier)                                                                 |
 
-*Decision needed:* Cloudflare (Durable Objects) vs. a classic Node server. → *Rec:* **Cloudflare Durable Objects**. Each room is one object with built-in WebSockets, hosting is cheap, scaling and maintenance are minimal, and it fits "rooms" exactly. A classic Node + Socket.IO server is the fallback if you want something more familiar.
+_Decision needed:_ Cloudflare (Durable Objects) vs. a classic Node server. → _Rec:_ **Cloudflare Durable Objects**. Each room is one object with built-in WebSockets, hosting is cheap, scaling and maintenance are minimal, and it fits "rooms" exactly. A classic Node + Socket.IO server is the fallback if you want something more familiar.
 
 ### 7.3 Identity without logins
 
@@ -196,12 +202,13 @@ The whole game depends on **nobody being able to find out who owns a persona**, 
 ```
 
 **Minigame plugin interface** (so new games don't touch the core):
+
 ```ts
 interface Minigame<Config, Submission, Result> {
-  id: string;                     // "drawing-pad"
-  start(ctx, config): void;       // server: set up state, timers
-  submit(ctx, personaId, s): void;// server: validate, store
-  finish(ctx): Result;            // server: compute results
+  id: string; // "drawing-pad"
+  start(ctx, config): void; // server: set up state, timers
+  submit(ctx, personaId, s): void; // server: validate, store
+  finish(ctx): Result; // server: compute results
   // client: <Play/> component and <Results/> component
 }
 ```
@@ -233,15 +240,15 @@ Every minigame submission is stored under the **persona**, so the core secrecy r
 
 ## 9. Milestones
 
-| # | Milestone | Outcome |
-|---|---|---|
-| 0 | Plan + decisions (this doc) | Answers to §6 and §11, name direction, visual references |
-| 1 | Skeleton | Repo, TS monorepo, room server, create/join room, lobby, real profiles |
-| 2 | Personas + chat | Persona builder, main chat, side chats, reconnect, secrecy rules + tests |
-| 3 | Game loop | Host panel, event engine, vote, results, final reveal, scoring. **First friends playtest** |
-| 4 | Drawing minigame | Plugin interface proven |
-| 5 | Polish | Visual design, animations, sound, PWA install, room expiry/cleanup |
-| 6 | Mobile + compliance | Capacitor builds, push notifications, report/block, privacy policy, store listing |
+| #   | Milestone                   | Outcome                                                                                    |
+| --- | --------------------------- | ------------------------------------------------------------------------------------------ |
+| 0   | Plan + decisions (this doc) | Answers to §6 and §11, name direction, visual references                                   |
+| 1   | Skeleton                    | Repo, TS monorepo, room server, create/join room, lobby, real profiles                     |
+| 2   | Personas + chat             | Persona builder, main chat, side chats, reconnect, secrecy rules + tests                   |
+| 3   | Game loop                   | Host panel, event engine, vote, results, final reveal, scoring. **First friends playtest** |
+| 4   | Drawing minigame            | Plugin interface proven                                                                    |
+| 5   | Polish                      | Visual design, animations, sound, PWA install, room expiry/cleanup                         |
+| 6   | Mobile + compliance         | Capacitor builds, push notifications, report/block, privacy policy, store listing          |
 
 Secrecy gets **automated tests** from Milestone 2 on: assert that no payload sent to a client contains another player's mapping.
 
@@ -258,6 +265,7 @@ Secrecy gets **automated tests** from Milestone 2 on: assert that no payload sen
 ## 11. Open questions
 
 **Product**
+
 - ✅ Public product, free-first, paid not ruled out (see §1).
 - **Name:** start brainstorming an original name (needed before any public deploy).
 - Must-have minigames beyond drawing?
@@ -265,10 +273,12 @@ Secrecy gets **automated tests** from Milestone 2 on: assert that no payload sen
 - Should a finished game be replayable or saved as a "recap"?
 
 **Technical**
+
 - Hosting/vendor preference (Cloudflare vs. AWS vs. Vercel, etc.) and budget expectations?
 - ✅ You review all code and architecture; I write it. → Every architecture choice gets a short ADR in `docs/adr/` for you to approve.
 - ✅ GitHub repo: `nhomka/AlternateIdentities`. Private workspace: `C:\Source\Claude Code Projects\Ratfish Idea`.
 
 **Policy**
+
 - Minimum age (COPPA applies under 13)?
 - How long do photos and chats live after a game ends?
