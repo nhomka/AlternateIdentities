@@ -1,6 +1,6 @@
 # ADR 0002: Personas, chat, and in-game secrecy (Milestone 2)
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-14)
 - **Date:** 2026-12-14
 - **Deciders:** project owner (review/approve), Claude (author)
 - **Builds on:** ADR 0001 (RoomCore + Effects, serialize.ts as the only path to the wire)
@@ -151,7 +151,7 @@ Votes, scoring, results, the Host sender's prompts, timers (M3) · drawing pad (
 | Show presence for personas              | Directly mirrors a real person's connection; the main leak vector.                                                        |
 | Shuffle persona order randomly          | Also safe, but alphabetical is easier to scan and matches the show.                                                       |
 
-## Owner answers (2026-12-13)
+## Owner answers (2026-12-14)
 
 1. **Typing indicators:** host setting, on by default. Accepted as proposed.
 2. **Side-chat existence:** hidden from non-members; a public variant may come later. Accepted as proposed.
