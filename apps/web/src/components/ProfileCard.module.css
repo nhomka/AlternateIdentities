@@ -1,0 +1,94 @@
+.card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  width: 100%;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: rgba(14, 11, 9, 0.7);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+.photo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--space-5);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-5);
+}
+
+.name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(30px, 4vw, 42px);
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  margin-top: var(--space-2);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--rule);
+  min-width: 0;
+}
+
+.body > .field:last-child {
+  border-bottom: none;
+}
+
+.label {
+  color: var(--label-strong);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.value {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.multiline {
+  white-space: pre-wrap;
+}
+
+.empty {
+  color: var(--text-dim);
+}
+
+.compact .name {
+  font-size: 30px;
+}
+
+@media (max-width: 560px) {
+  .card {
+    grid-template-columns: 1fr;
+  }
+
+  .photo {
+    padding: var(--space-4);
+  }
+
+  .body {
+    padding: var(--space-4);
+  }
+}

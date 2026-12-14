@@ -1,5 +1,5 @@
 /** Test helpers: a RoomCore plus fake connections that record every message they receive. */
-import type { ClientMessage, ServerMessage } from "@ai/shared";
+import { type ClientMessage, PERSONA_COLORS, type PersonaInput, type ServerMessage } from "@ai/shared";
 import { type Effects, RoomCore } from "./core";
 import { createRoomState } from "./state";
 
@@ -16,6 +16,7 @@ export class Harness {
   /** Every payload ever sent, serialized exactly as it would go over the wire. */
   readonly wire: string[] = [];
   readonly deletedMedia: string[] = [];
+  readonly stored: unknown[] = [];
   private seq = 0;
   clock = 1_000_000;
 
@@ -59,6 +60,38 @@ export class Harness {
       if (conn) conn.closed = { code, reason };
     }
     this.deletedMedia.push(...fx.deleteMedia);
+    this.stored.push(...fx.appendMessages);
+  }
+
+  /** Lobby → setup → playing with one persona per player (`personaNames[i]` for `players[i]`). */
+  playThrough(host: FakeConn, players: FakeConn[], personaNames: string[]): void {
+    this.send(host, { type: "startGame" });
+    players.forEach((p, i) => {
+      this.send(p, { type: "savePersona", persona: persona(personaNames[i] as string) });
+      this.send(p, { type: "setReady", ready: true });
+    });
+    this.send(host, { type: "beginGame" });
+  }
+
+  static selfPersonaId(conn: FakeConn): string {
+    const id = Harness.lastRoom(conn).selfPersonaId;
+    if (!id) throw new Error("no persona yet");
+    return id;
+  }
+
+  static generalId(conn: FakeConn): string {
+    for (let i = conn.inbox.length - 1; i >= 0; i--) {
+      const m = conn.inbox[i];
+      if (m?.type === "chat") {
+        const g = m.channels.find((c) => c.kind === "general");
+        if (g) return g.id;
+      }
+    }
+    throw new Error("no chat snapshot");
+  }
+
+  static of<T extends ServerMessage["type"]>(conn: FakeConn, type: T): Extract<ServerMessage, { type: T }>[] {
+    return conn.inbox.filter((m): m is Extract<ServerMessage, { type: T }> => m.type === type);
   }
 
   static last(conn: FakeConn): ServerMessage | undefined {
@@ -72,4 +105,8 @@ export class Harness {
     }
     throw new Error("no room message");
   }
+}
+
+export function persona(name: string, extra: Partial<PersonaInput> = {}): PersonaInput {
+  return { name, color: PERSONA_COLORS[1], pronouns: "It", age: "32", profession: "Side table", ...extra };
 }

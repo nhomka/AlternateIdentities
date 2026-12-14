@@ -2,7 +2,10 @@
  * Worker entry point. Routes:
  *   POST /api/rooms                 create a room          → { code }
  *   GET  /api/rooms/:code           does it exist?         → { exists, joinable }
- *   POST /api/rooms/:code/avatar    upload profile photo   (Authorization: Bearer <device token>, body: image/jpeg)
+ *   POST /api/rooms/:code/avatar                  real profile photo (lobby)
+ *   POST /api/rooms/:code/persona-avatar          persona photo (setup)
+ *   POST /api/rooms/:code/channels/:id/images     image message (playing)
+ *     (uploads: Authorization: Bearer <device token>, body: image/jpeg)
  *   GET  /media/:code/:file         serve an uploaded image
  *   WS   /parties/room/:code        the room's realtime connection (?token=<device token>)
  * Everything else is the web app (static assets, SPA fallback; see wrangler.jsonc).
@@ -11,7 +14,6 @@ import { generateRoomCode, LIMITS, normalizeRoomCode } from "@ai/shared";
 import { getServerByName, routePartykitRequest } from "partyserver";
 import { isValidDeviceToken, sha256Hex } from "./crypto";
 import type { Env } from "./env";
-import type { RoomServer } from "./room/RoomServer";
 
 export { RoomServer } from "./room/RoomServer";
 
@@ -30,14 +32,27 @@ export default {
       return createRoom(request, env);
     }
 
-    const roomMatch = path.match(/^\/api\/rooms\/([A-Za-z]+)(\/avatar)?$/);
+    const roomMatch = path.match(
+      /^\/api\/rooms\/([A-Za-z]+)(?:\/(avatar|persona-avatar|channels\/([A-Za-z0-9_-]{1,64})\/images))?$/,
+    );
     if (roomMatch) {
       const code = normalizeRoomCode(roomMatch[1] ?? "");
       if (!code) return json({ error: "invalid_code" }, 400);
       const stub = await getServerByName(env.Room, code);
-      if (!roomMatch[2] && request.method === "GET") return json(await stub.getInfo());
-      if (roomMatch[2] && request.method === "POST") return uploadAvatar(request, stub);
-      return json({ error: "method_not_allowed" }, 405);
+      const action = roomMatch[2];
+      if (!action) {
+        return request.method === "GET"
+          ? json(await stub.getInfo())
+          : json({ error: "method_not_allowed" }, 405);
+      }
+      if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+      if (action === "avatar")
+        return upload(request, LIMITS.avatarMaxBytes, (t, b) => stub.uploadAvatar(t, b));
+      if (action === "persona-avatar") {
+        return upload(request, LIMITS.avatarMaxBytes, (t, b) => stub.uploadPersonaAvatar(t, b));
+      }
+      const channelId = roomMatch[3] as string;
+      return upload(request, LIMITS.chatImageMaxBytes, (t, b) => stub.uploadChatImage(t, channelId, b));
     }
 
     const mediaMatch = path.match(/^\/media\/([A-Z]+)\/([A-Za-z0-9_-]+\.jpg)$/);
@@ -79,12 +94,18 @@ async function createRoom(request: Request, env: Env): Promise<Response> {
   return json({ error: "try_again" }, 503);
 }
 
-async function uploadAvatar(request: Request, stub: DurableObjectStub<RoomServer>): Promise<Response> {
+type UploadResult = { ok: true; url: string } | { ok: false; status: number; error: string };
+
+async function upload(
+  request: Request,
+  maxBytes: number,
+  call: (tokenHash: string, body: ArrayBuffer) => Promise<UploadResult>,
+): Promise<Response> {
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!isValidDeviceToken(token)) return json({ error: "invalid_token" }, 401);
   const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > LIMITS.avatarMaxBytes) return json({ error: "too_large" }, 413);
+  if (declared > maxBytes) return json({ error: "too_large" }, 413);
   const body = await request.arrayBuffer();
-  const result = await stub.uploadAvatar(await sha256Hex(token), body);
-  return result.ok ? json({ avatarUrl: result.avatarUrl }) : json({ error: result.error }, result.status);
+  const result = await call(await sha256Hex(token), body);
+  return result.ok ? json({ url: result.url }) : json({ error: result.error }, result.status);
 }

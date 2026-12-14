@@ -45,3 +45,17 @@
     padding: var(--space-5) var(--space-4);
   }
 }
+
+/* The game screen fills the viewport and scrolls inside its panes. */
+.full {
+  height: 100dvh;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 760px) {
+  .full {
+    padding: 0;
+  }
+}

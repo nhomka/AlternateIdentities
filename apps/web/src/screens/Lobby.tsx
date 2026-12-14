@@ -1,6 +1,7 @@
 import { LIMITS } from "@ai/shared";
 import { useState } from "react";
 import { Button } from "../components/Button";
+import { HostSettings } from "../components/HostSettings";
 import { PlayerPill } from "../components/PlayerPill";
 import { useRoom, useSelf } from "../lib/roomStore";
 import { navigate } from "../lib/router";
@@ -50,6 +51,10 @@ export function Lobby() {
     send({ type: "leave" });
     markLeft();
     navigate("/");
+  }
+
+  function startGame() {
+    if (confirm("Start the game? New players won't be able to join.")) send({ type: "startGame" });
   }
 
   function kick(playerId: string, name: string) {
@@ -125,17 +130,24 @@ export function Lobby() {
         {isHost ? (
           <div className={styles.hostPanel}>
             <p className={styles.sectionLabel}>Host controls</p>
-            <Button size="lg" disabled title="Persona creation arrives in the next milestone">
+            <HostSettings settings={room.settings} editable />
+            <Button size="lg" disabled={!enough} onClick={startGame}>
               Start game
             </Button>
             <p className={styles.hint}>
               {enough
-                ? "Starting the game arrives with persona creation (next milestone)."
+                ? "Everyone will create their secret persona next. New players can't join after this."
                 : `Need at least ${LIMITS.minPlayers} players to start.`}
             </p>
           </div>
         ) : (
-          <p className={styles.hint}>The host will start the game when everyone's here.</p>
+          <>
+            <p className={styles.hint}>The host will start the game when everyone's here.</p>
+            <div className={styles.hostPanel}>
+              <p className={styles.sectionLabel}>Room settings</p>
+              <HostSettings settings={room.settings} editable={false} />
+            </div>
+          </>
         )}
       </section>
     </div>

@@ -28,11 +28,27 @@ export async function getRoomInfo(code: string): Promise<{ exists: boolean; join
   return parse(await fetch(`/api/rooms/${code}`));
 }
 
-export async function uploadAvatar(code: string, jpeg: Blob): Promise<string> {
-  const res = await fetch(`/api/rooms/${code}/avatar`, {
+/** Uploads an already-prepared JPEG; the server strips metadata and returns its URL. */
+async function uploadJpeg(path: string, jpeg: Blob): Promise<string> {
+  const res = await fetch(path, {
     method: "POST",
     headers: { authorization: `Bearer ${getDeviceToken()}`, "content-type": "image/jpeg" },
     body: jpeg,
   });
-  return (await parse<{ avatarUrl: string }>(res)).avatarUrl;
+  return (await parse<{ url: string }>(res)).url;
+}
+
+/** Your real photo (lobby). */
+export function uploadAvatar(code: string, jpeg: Blob): Promise<string> {
+  return uploadJpeg(`/api/rooms/${code}/avatar`, jpeg);
+}
+
+/** Your persona's photo (setup). */
+export function uploadPersonaAvatar(code: string, jpeg: Blob): Promise<string> {
+  return uploadJpeg(`/api/rooms/${code}/persona-avatar`, jpeg);
+}
+
+/** An image message in a channel you're in (playing). It arrives over the socket like any message. */
+export function uploadChatImage(code: string, channelId: string, jpeg: Blob): Promise<string> {
+  return uploadJpeg(`/api/rooms/${code}/channels/${channelId}/images`, jpeg);
 }

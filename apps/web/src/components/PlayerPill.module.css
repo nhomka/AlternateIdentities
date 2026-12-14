@@ -9,6 +9,17 @@
   min-height: 56px;
 }
 
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.note {
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
 .name {
   font-family: var(--font-display);
   font-weight: 600;
@@ -20,7 +31,18 @@
   min-width: 0;
 }
 
-.offline .name {
+.offline .text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.note {
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.name {
   color: var(--text-dim);
 }
 
@@ -44,4 +66,10 @@
 .action {
   margin-left: auto;
   flex: none;
+}
+
+.ready {
+  color: var(--accent-text);
+  background: var(--accent);
+  border-color: var(--accent);
 }

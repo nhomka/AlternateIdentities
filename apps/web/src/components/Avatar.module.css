@@ -7,6 +7,11 @@
   transition: opacity 0.2s;
 }
 
+.rounded {
+  border-radius: 18%;
+  box-shadow: none;
+}
+
 .dim {
   opacity: 0.4;
 }

@@ -1,23 +1,41 @@
 /**
  * Durable Object for one room: a thin adapter between Cloudflare/PartyServer and
- * RoomCore. Responsibilities: persistence, hibernation recovery, executing
- * effects (send/close/delete media), room expiry, and the RPC methods the Worker
- * calls (create, info, avatar upload).
+ * RoomCore. Responsibilities: persistence (state record + message table),
+ * hibernation recovery, executing effects (send/close/delete media/store
+ * messages), room expiry, and the RPC methods the Worker calls.
  */
-import { LIMITS, parseClientMessage, ROOM_TTL_MS, randomId } from "@ai/shared";
+import {
+  type ChatMessage,
+  type ErrorCode,
+  LIMITS,
+  parseClientMessage,
+  ROOM_TTL_MS,
+  randomId,
+} from "@ai/shared";
 import { type Connection, type ConnectionContext, Server } from "partyserver";
 import { isValidDeviceToken, sha256Hex } from "../crypto";
 import type { Env } from "../env";
 import { sanitizeJpeg } from "../media/jpeg";
 import { CLOSE_CODES, type Effects, RoomCore } from "./core";
 import { mediaUrl } from "./serialize";
-import { createRoomState, type RoomState } from "./state";
+import { createRoomState, migrateState, type RoomState } from "./state";
 
 interface ConnState {
   tokenHash: string;
 }
 
+type UploadResult = { ok: true; url: string } | { ok: false; status: number; error: string };
+
 const STATE_KEY = "state";
+
+const ERROR_STATUS: Partial<Record<ErrorCode, number>> = {
+  not_in_room: 403,
+  wrong_phase: 409,
+  removed: 403,
+  unknown_channel: 404,
+  rate_limited: 429,
+  room_limit: 409,
+};
 
 export class RoomServer extends Server<Env> {
   static override options = { hibernate: true };
@@ -25,9 +43,16 @@ export class RoomServer extends Server<Env> {
   private core: RoomCore | null = null;
 
   override async onStart(): Promise<void> {
-    const state = await this.ctx.storage.get<RoomState>(STATE_KEY);
-    if (!state) return;
-    this.core = new RoomCore(state);
+    this.ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS messages (seq INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT NOT NULL)",
+    );
+    const raw = await this.ctx.storage.get<RoomState>(STATE_KEY);
+    if (!raw) return;
+    const messages = this.ctx.storage.sql
+      .exec<{ body: string }>("SELECT body FROM messages ORDER BY seq")
+      .toArray()
+      .map((row) => JSON.parse(row.body) as ChatMessage);
+    this.core = new RoomCore(migrateState(raw), Date.now, messages);
     // After hibernation, live sockets survive but in-memory state doesn't: rebuild it.
     for (const conn of this.getConnections()) {
       const st = conn.state as ConnState | null;
@@ -40,8 +65,7 @@ export class RoomServer extends Server<Env> {
   /** Initializes a new room. Returns false if this code is already in use. */
   async createRoom(creatorTokenHash: string): Promise<boolean> {
     if (this.core) return false;
-    const state = createRoomState(this.name, creatorTokenHash, Date.now());
-    this.core = new RoomCore(state);
+    this.core = new RoomCore(createRoomState(this.name, creatorTokenHash, Date.now()));
     await this.persist();
     return true;
   }
@@ -52,24 +76,54 @@ export class RoomServer extends Server<Env> {
     return { exists: true, joinable: s.phase === "lobby" && s.players.length < LIMITS.maxPlayers };
   }
 
-  async uploadAvatar(
-    tokenHash: string,
+  /** Real-profile photo (lobby). */
+  async uploadAvatar(tokenHash: string, body: ArrayBuffer): Promise<UploadResult> {
+    return this.storeImage(body, LIMITS.avatarMaxBytes, (file, core) => core.setAvatar(tokenHash, file));
+  }
+
+  /** Persona photo (setup). */
+  async uploadPersonaAvatar(tokenHash: string, body: ArrayBuffer): Promise<UploadResult> {
+    return this.storeImage(body, LIMITS.avatarMaxBytes, (file, core) =>
+      core.setPersonaAvatar(tokenHash, file),
+    );
+  }
+
+  /** Image message (playing). */
+  async uploadChatImage(tokenHash: string, channelId: string, body: ArrayBuffer): Promise<UploadResult> {
+    // Check permissions before storing anything.
+    const problem = this.core?.canPostImage(tokenHash, channelId);
+    if (problem) return { ok: false, status: ERROR_STATUS[problem] ?? 400, error: problem };
+    return this.storeImage(body, LIMITS.chatImageMaxBytes, (file, core) =>
+      core.postImage(tokenHash, channelId, mediaUrl(this.name, file)),
+    );
+  }
+
+  /**
+   * Validates and sanitizes a JPEG, stores it under a random name, then lets the
+   * core attach it. If the core refuses, the stored file is deleted again.
+   */
+  private async storeImage(
     body: ArrayBuffer,
-  ): Promise<{ ok: true; avatarUrl: string } | { ok: false; status: number; error: string }> {
+    maxBytes: number,
+    attach: (file: string, core: RoomCore) => { ok: true; fx: Effects } | { ok: false; code: ErrorCode },
+  ): Promise<UploadResult> {
     if (!this.core) return { ok: false, status: 404, error: "room_not_found" };
-    if (body.byteLength > LIMITS.avatarMaxBytes) return { ok: false, status: 413, error: "too_large" };
+    if (body.byteLength > maxBytes) return { ok: false, status: 413, error: "too_large" };
     const clean = sanitizeJpeg(new Uint8Array(body));
-    if (!clean.ok) return { ok: false, status: 415, error: "invalid_avatar" };
+    if (!clean.ok) return { ok: false, status: 415, error: "invalid_image" };
 
     // Random file name: reveals nothing about who uploaded it or when.
     const file = `${randomId()}.jpg`;
-    const result = this.core.setAvatar(tokenHash, file);
-    if (!result.ok) return { ok: false, status: 403, error: result.code };
     await this.env.MEDIA.put(this.mediaKey(file), clean.bytes, {
       httpMetadata: { contentType: "image/jpeg" },
     });
+    const result = attach(file, this.core);
+    if (!result.ok) {
+      await this.env.MEDIA.delete(this.mediaKey(file));
+      return { ok: false, status: ERROR_STATUS[result.code] ?? 400, error: result.code };
+    }
     await this.apply(result.fx);
-    return { ok: true, avatarUrl: mediaUrl(this.name, file) };
+    return { ok: true, url: mediaUrl(this.name, file) };
   }
 
   // ---------- WebSocket lifecycle ----------
@@ -120,7 +174,7 @@ export class RoomServer extends Server<Env> {
       await this.ctx.storage.setAlarm(expiresAt);
       return;
     }
-    // Delete everything: media, state, and connections.
+    // Delete everything: media, state, messages, and connections.
     const prefix = `${this.name}/`;
     let cursor: string | undefined;
     do {
@@ -136,6 +190,10 @@ export class RoomServer extends Server<Env> {
   // ---------- effects ----------
 
   private async apply(fx: Effects): Promise<void> {
+    // Store before sending, so a message nobody can reload never gets shown.
+    for (const m of fx.appendMessages) {
+      this.ctx.storage.sql.exec("INSERT INTO messages (body) VALUES (?)", JSON.stringify(m));
+    }
     for (const { connId, msg } of fx.send) {
       this.getConnection(connId)?.send(JSON.stringify(msg));
     }

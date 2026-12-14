@@ -28,7 +28,8 @@ body,
 }
 
 #root > main {
-  flex: 1;
+  /* Basis auto (not 0) so a page that sets its own height, like the game, keeps it. */
+  flex: 1 0 auto;
 }
 
 html {
