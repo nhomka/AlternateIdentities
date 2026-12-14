@@ -2,7 +2,7 @@
  * Durable Object for one room: a thin adapter between Cloudflare/PartyServer and
  * RoomCore. Responsibilities: persistence (state record + message table),
  * hibernation recovery, executing effects (send/close/delete media/store
- * messages), room expiry, and the RPC methods the Worker calls.
+ * messages), the alarm (game timers + room expiry), and the RPC methods the Worker calls.
  */
 import {
   type ChatMessage,
@@ -53,6 +53,7 @@ export class RoomServer extends Server<Env> {
       .toArray()
       .map((row) => JSON.parse(row.body) as ChatMessage);
     this.core = new RoomCore(migrateState(raw), Date.now, messages);
+    if (this.core.ensureHostChannels()) await this.persist();
     // After hibernation, live sockets survive but in-memory state doesn't: rebuild it.
     for (const conn of this.getConnections()) {
       const st = conn.state as ConnState | null;
@@ -165,13 +166,15 @@ export class RoomServer extends Server<Env> {
     await this.apply(this.core.disconnect(conn.id));
   }
 
-  // ---------- expiry ----------
+  // ---------- alarm: game timers, then expiry ----------
 
   override async onAlarm(): Promise<void> {
     if (!this.core) return;
+    // Game deadlines (round timer, vote timer, auto-prompts). apply() re-arms the alarm.
+    await this.apply(this.core.tick());
     const expiresAt = this.core.state.lastActivityAt + ROOM_TTL_MS;
     if (Date.now() < expiresAt) {
-      await this.ctx.storage.setAlarm(expiresAt);
+      await this.scheduleAlarm();
       return;
     }
     // Delete everything: media, state, messages, and connections.
@@ -209,8 +212,15 @@ export class RoomServer extends Server<Env> {
   private async persist(): Promise<void> {
     if (!this.core) return;
     await this.ctx.storage.put(STATE_KEY, this.core.state);
-    // Keep the expiry alarm one TTL after the latest activity.
-    await this.ctx.storage.setAlarm(this.core.state.lastActivityAt + ROOM_TTL_MS);
+    await this.scheduleAlarm();
+  }
+
+  /** One alarm per Durable Object: the next game deadline, or else expiry (one TTL after the last activity). */
+  private async scheduleAlarm(): Promise<void> {
+    if (!this.core) return;
+    const expiry = this.core.state.lastActivityAt + ROOM_TTL_MS;
+    const deadline = this.core.nextDeadline();
+    await this.ctx.storage.setAlarm(deadline !== null ? Math.min(deadline, expiry) : expiry);
   }
 
   private mediaKey(file: string): string {

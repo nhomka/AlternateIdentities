@@ -7,11 +7,14 @@
  */
 import {
   type Channel,
+  type GameStatus,
   nameKey,
   type PersonaDraft,
   type PublicPersona,
   type PublicPlayer,
   type PublicRoom,
+  type RevealData,
+  score,
 } from "@ai/shared";
 import type { ChannelRecord, PersonaRecord, PlayerRecord, RoomState } from "./state";
 
@@ -72,15 +75,64 @@ export function toPublicRoom(state: RoomState, isConnected: (playerId: string) =
     settings: {
       typingIndicators: state.settings.typingIndicators,
       allowKickInGame: state.settings.allowKickInGame,
+      rounds: state.settings.rounds,
+      publicResults: state.settings.publicResults,
+      roundTimerMinutes: state.settings.roundTimerMinutes,
+      voteTimerMinutes: state.settings.voteTimerMinutes,
+      autoPromptMinutes: state.settings.autoPromptMinutes,
     },
     players: state.players.map((p) => toPublicPlayer(state, p, isConnected(p.id))),
     // Personas are public only once play begins, listed alphabetically (never in join order).
     personas:
-      state.phase === "playing"
+      state.phase === "playing" || state.phase === "finished"
         ? state.personas
             .map((p) => toPublicPersona(state, p))
             .sort((a, b) => nameKey(a.name).localeCompare(nameKey(b.name)))
         : [],
+    game: toGameStatus(state),
+  };
+}
+
+/** Players who can vote and be guessed: everyone the host hasn't removed. */
+export function eligiblePlayers(state: RoomState): PlayerRecord[] {
+  return state.players.filter((p) => !p.removed);
+}
+
+/** Progress only: counts, never who voted or what. */
+export function toGameStatus(state: RoomState): GameStatus | null {
+  const g = state.game;
+  if (!g) return null;
+  const eligible = eligiblePlayers(state);
+  return {
+    round: g.round,
+    totalRounds: g.final ? g.round : Math.max(g.round, state.settings.rounds),
+    stage: g.stage,
+    final: g.final,
+    roundEndsAt: g.roundEndsAt,
+    voteEndsAt: g.voteEndsAt,
+    votedCount: g.stage === "voting" ? eligible.filter((p) => g.ballots[p.id]).length : 0,
+    eligibleCount: eligible.length,
+  };
+}
+
+/**
+ * The end-of-game payload: the mapping, every ballot and the scores.
+ * Throws unless the game is finished, so it can't be sent early by mistake.
+ */
+export function toReveal(state: RoomState): RevealData {
+  if (state.phase !== "finished" || !state.game) throw new Error("reveal before the game is finished");
+  const active = eligiblePlayers(state).map((p) => p.id);
+  const scoringMap: Record<string, string> = {};
+  for (const p of state.personas) if (!p.removed) scoringMap[p.id] = p.ownerPlayerId;
+  return {
+    mapping: state.personas.map((p) => ({ personaId: p.id, playerId: p.ownerPlayerId })),
+    rounds: state.game.history.map((r) => ({
+      round: r.round,
+      final: r.final,
+      eligibleVoterIds: [...r.eligibleVoterIds],
+      ballots: structuredClone(r.ballots),
+    })),
+    scores: score(state.game.history, scoringMap, active).sort((a, b) => b.total - a.total),
   };
 }
 
