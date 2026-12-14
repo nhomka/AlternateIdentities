@@ -2,7 +2,7 @@
 
 A party game for friends: everyone secretly plays a made-up persona in a shared group chat, schemes in private side chats, plays host-triggered minigames, and votes on **which friend is behind each persona**.
 
-Status: **Milestone 2** (secret personas, group chat, private side chats). Milestone 1 added rooms, the lobby and real profiles. Web first; iOS and Android later.
+Status: **Milestone 3** (rounds, votes, private results and the final reveal). Milestone 2 added secret personas, group chat and private side chats; Milestone 1 added rooms, the lobby and real profiles. Web first; iOS and Android later.
 
 ## Quick start
 
