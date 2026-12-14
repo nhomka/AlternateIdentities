@@ -3,11 +3,13 @@
  * reaches the wire. Extend this file whenever a new message type or a new kind
  * of secret (votes, results) is added.
  *
- * The secret: which player owns which persona. Allowed exceptions:
- *  - a player may learn their OWN persona;
- *  - everyone learns the pairing of a player the host removed during play (announced).
+ * The secrets: which player owns which persona, and (until the reveal) how each
+ * player voted and scored. Allowed exceptions:
+ *  - a player may learn their OWN persona, ballot and score;
+ *  - everyone learns the pairing of a player the host removed during play (announced);
+ *  - everything is revealed once the game is finished.
  */
-import type { ServerMessage } from "@ai/shared";
+import { correctCount, type ServerMessage } from "@ai/shared";
 import { describe, expect, it } from "vitest";
 import { type FakeConn, Harness, persona } from "./testkit";
 
@@ -42,7 +44,17 @@ interface Seat {
   personaName: string;
 }
 
-/** A 5-player game with setup, general + side chats, images, typing, reconnects and a mid-game kick. */
+/** Index of the first message showing the finished game (the reveal); everything before it must keep the secrets. */
+function revealAt(conn: FakeConn): number {
+  const i = conn.inbox.findIndex((m) => m.type === "room" && m.room.phase === "finished");
+  return i === -1 ? conn.inbox.length : i;
+}
+const beforeReveal = (conn: FakeConn) => conn.inbox.slice(0, revealAt(conn));
+
+/**
+ * A 5-player, 2-round game with public results: setup, general + side chats, images, typing,
+ * reconnects, prompts, a kick during the first vote, both votes and the reveal.
+ */
 function scriptedGame() {
   const h = new Harness("tok-host");
   const names = ["Hana", "Ben", "Cai", "Dee", "Eli"];
@@ -52,7 +64,7 @@ function scriptedGame() {
   const [host, ben, cai, dee, eli] = conns as [FakeConn, FakeConn, FakeConn, FakeConn, FakeConn];
   h.connect("tok-spectator"); // connected but never joins
 
-  h.send(host, { type: "updateSettings", typingIndicators: true });
+  h.send(host, { type: "updateSettings", typingIndicators: true, rounds: 2, publicResults: true });
   h.send(host, { type: "startGame" });
   conns.forEach((c, i) => {
     h.send(c, {
@@ -110,10 +122,54 @@ function scriptedGame() {
   const dee2 = h.connect("tok-dee-3");
   (seats[3] as Seat).conn = dee2;
 
-  // Host removes Cai by persona: Cai's pairing becomes public.
-  h.send(host, { type: "kick", personaId: seats[2]?.personaId as string });
+  const removed = seats[2] as Seat;
+  let kicked = false;
+  const active = () => seats.filter((s) => !(kicked && s === removed));
+  /** A full ballot from `voter`: right about everyone, or every guess rotated (all wrong). */
+  const ballot = (voter: Seat, wrong: boolean) => {
+    const others = active().filter((s) => s !== voter);
+    return Object.fromEntries(
+      others.map((s, i) => [s.personaId, (wrong ? others[(i + 1) % others.length] : s)?.playerId as string]),
+    );
+  };
+  const submitted = new Map<Seat, Record<string, string>[]>();
+  const vote = (voter: Seat, wrong: boolean) => {
+    const guesses = ballot(voter, wrong);
+    submitted.set(voter, [...(submitted.get(voter) ?? []), guesses]);
+    h.send(voter.conn, { type: "submitVote", guesses });
+  };
+  /** Each seat's view at each stage, to compare the host with everyone else. */
+  const checkpoints: Array<Map<Seat, ServerMessage | undefined>> = [];
+  const checkpoint = () =>
+    checkpoints.push(new Map(active().map((s) => [s, Harness.of(s.conn, "room").at(-1) as ServerMessage])));
 
-  return { h, seats, general, side1, side2, removed: seats[2] as Seat };
+  // Round 1: prompts, then a vote during which the host removes Cai (by persona): Cai's pairing becomes public.
+  h.send(host, { type: "sendPrompt" });
+  h.send(host, { type: "sendPrompt", text: "Describe your morning" });
+  checkpoint();
+  h.send(host, { type: "startVote" });
+  vote(seats[0] as Seat, false);
+  vote(seats[1] as Seat, true);
+  vote(seats[1] as Seat, false); // changed their mind
+  vote(seats[3] as Seat, false);
+  checkpoint();
+  h.send(host, { type: "kick", personaId: removed.personaId });
+  kicked = true;
+  checkpoint();
+  h.send(host, { type: "closeVote" }); // Eli never voted
+  checkpoint();
+
+  // Round 2 (final): chat, vote, reveal.
+  h.send(host, { type: "nextRound" });
+  h.send(eli, { type: "sendMessage", channelId: general, text: "round two!", clientMsgId: "r2" });
+  checkpoint();
+  h.send(host, { type: "startVote" });
+  for (const s of active()) vote(s, s === seats[4]);
+  checkpoint();
+  h.send(host, { type: "reveal" });
+  checkpoint();
+
+  return { h, seats, general, side1, side2, removed, submitted, checkpoints };
 }
 
 describe("secrecy", () => {
@@ -128,20 +184,84 @@ describe("secrecy", () => {
     }
   });
 
-  it("never links a player to another player's persona (except the announced removal)", () => {
+  it("never links a player to another player's persona before the reveal (except the announced removal)", () => {
     const { seats, removed } = scriptedGame();
     for (const recipient of seats) {
-      for (const msg of recipient.conn.inbox) {
+      for (const msg of beforeReveal(recipient.conn)) {
         for (const obj of objects(msg)) {
           const vals = values(obj);
           for (const owner of seats) {
             if (owner === recipient || owner === removed) continue;
             const linked = vals.has(owner.playerId) && vals.has(owner.personaId);
             expect(linked, `${recipient.personaName} saw ${owner.personaName}'s owner`).toBe(false);
+            // Record form ({ [personaId]: playerId }) is how ballots look: only your own ballot may contain it.
+            if (msg.type === "myVote") continue;
+            expect(obj[owner.personaId], `${recipient.personaName} saw a ballot-shaped link`).not.toBe(
+              owner.playerId,
+            );
           }
         }
       }
     }
+  });
+
+  it("echoes each ballot to its voter only, and never shows anyone's votes or score to others before the reveal", () => {
+    const { seats, submitted, h } = scriptedGame();
+    const truth = Object.fromEntries(seats.map((o) => [o.personaId, o.playerId]));
+    for (const s of seats) {
+      // Every myVote a player gets is a ballot they submitted, or that ballot with the removed player dropped.
+      const own = submitted.get(s) ?? [];
+      for (const m of Harness.of(s.conn, "myVote")) {
+        if (m.guesses === null) continue;
+        const match = own.some((b) => Object.entries(m.guesses ?? {}).every(([k, v]) => b[k] === v));
+        expect(match, `${s.personaName} received a ballot that isn't theirs`).toBe(true);
+      }
+      // Public payloads (room snapshots, takeovers, Host messages outside your own Host channel) never name a player
+      // alongside results: no player ID appears in any takeover or results message.
+      const hostChannel = Harness.of(s.conn, "chat")
+        .at(-1)
+        ?.channels.find((c) => c.kind === "host")?.id;
+      for (const m of beforeReveal(s.conn)) {
+        const isPublicResult =
+          m.type === "takeover" ||
+          (m.type === "message" && m.message.tag !== undefined && m.message.channelId !== hostChannel);
+        if (!isPublicResult) continue;
+        for (const other of seats) expect(JSON.stringify(m)).not.toContain(other.playerId);
+      }
+      // Exactly one results card per closed round, and it carries your own score.
+      const results = Harness.of(s.conn, "takeover").flatMap((m) =>
+        m.takeover.kind === "results" ? [m.takeover] : [],
+      );
+      expect(new Set(results.map((r) => r.round)).size).toBe(results.length);
+      for (const r of results) {
+        const ballot = h.core.state.game?.history.find((c) => c.round === r.round)?.ballots[s.playerId];
+        expect(r.correct).toBe(correctCount(ballot, truth));
+      }
+      // Other players' Host channels (where scores go) never reach you.
+      for (const other of seats) {
+        if (other === s) continue;
+        const theirs = Harness.of(other.conn, "chat")
+          .at(-1)
+          ?.channels.find((c) => c.kind === "host")?.id as string;
+        expect(JSON.stringify(beforeReveal(s.conn))).not.toContain(theirs);
+      }
+    }
+  });
+
+  it("reveals the mapping, every ballot and the scores once finished, to players still in the game", () => {
+    const { seats, removed, h } = scriptedGame();
+    for (const s of seats) {
+      const reveals = Harness.of(s.conn, "reveal");
+      if (s === removed) {
+        expect(reveals).toEqual([]);
+        continue;
+      }
+      expect(reveals).toHaveLength(1);
+      const mapping = reveals[0]?.reveal.mapping ?? [];
+      for (const o of seats) expect(mapping).toContainEqual({ personaId: o.personaId, playerId: o.playerId });
+      expect(reveals[0]?.reveal.rounds).toHaveLength(2);
+    }
+    expect(h.core.state.phase).toBe("finished");
   });
 
   it("tells each player only their own persona", () => {
@@ -158,7 +278,7 @@ describe("secrecy", () => {
     for (const s of seats) {
       for (const m of Harness.of(s.conn, "room")) {
         if (m.draft) expect(m.draft.id).toBe(s.personaId);
-        if (m.room.phase !== "playing") expect(m.room.personas).toEqual([]);
+        if (m.room.phase === "lobby" || m.room.phase === "setup") expect(m.room.personas).toEqual([]);
       }
       // No other persona ID appears anywhere before the first "playing" snapshot.
       const firstPlaying = s.conn.inbox.findIndex((m) => m.type === "room" && m.room.phase === "playing");
@@ -209,7 +329,7 @@ describe("secrecy", () => {
   });
 
   it("gives the host nothing other players don't get", () => {
-    const { seats } = scriptedGame();
+    const { seats, checkpoints } = scriptedGame();
     const host = seats[0] as Seat;
     const shape = (m: ServerMessage) => {
       if (m.type !== "room") return null;
@@ -219,17 +339,43 @@ describe("secrecy", () => {
       void draft;
       return JSON.stringify(rest);
     };
-    // The last public room snapshot is identical for the host and any other connected player.
-    const last = (c: FakeConn) => shape(Harness.of(c, "room").at(-1) as ServerMessage);
-    for (const s of seats) {
-      if (s === host || s.personaName === "The Landlord") continue;
-      expect(last(s.conn)).toBe(last(host.conn));
+    // At every stage, the public room snapshot is identical for the host and every other player still in.
+    expect(checkpoints.length).toBeGreaterThan(5);
+    for (const views of checkpoints) {
+      const hostView = shape(views.get(host) as ServerMessage);
+      for (const [s, m] of views) if (s !== host) expect(shape(m as ServerMessage)).toBe(hostView);
     }
   });
 
   it("only exposes the documented fields", () => {
     const { seats } = scriptedGame();
     const room = Harness.lastRoom((seats[1] as Seat).conn).room;
+    expect(Object.keys(room).sort()).toEqual(
+      ["code", "phase", "players", "personas", "settings", "game"].sort(),
+    );
+    expect(Object.keys(room.settings).sort()).toEqual(
+      [
+        "allowKickInGame",
+        "typingIndicators",
+        "rounds",
+        "publicResults",
+        "roundTimerMinutes",
+        "voteTimerMinutes",
+        "autoPromptMinutes",
+      ].sort(),
+    );
+    expect(Object.keys(room.game ?? {}).sort()).toEqual(
+      [
+        "round",
+        "totalRounds",
+        "stage",
+        "final",
+        "roundEndsAt",
+        "voteEndsAt",
+        "votedCount",
+        "eligibleCount",
+      ].sort(),
+    );
     expect(Object.keys(room.players[0] ?? {}).sort()).toEqual(["avatarUrl", "id", "isHost", "name"]);
     expect(Object.keys(room.personas[0] ?? {}).sort()).toEqual(
       [
