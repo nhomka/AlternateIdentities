@@ -23,18 +23,22 @@ interface Props {
   seed: string;
   size?: number;
   dim?: boolean;
+  /** Background color (personas pick theirs); defaults to one derived from `seed`. */
+  color?: string;
+  /** Persona profile cards use a rounded square. */
+  shape?: "circle" | "rounded";
 }
 
-export function Avatar({ name, url, seed, size = 48, dim = false }: Props) {
-  const style = { width: size, height: size, fontSize: size * 0.38 };
+export function Avatar({ name, url, seed, size = 48, dim = false, color, shape = "circle" }: Props) {
+  const background = color ?? colorFor(seed);
+  const style = { width: size, height: size, fontSize: size * 0.38, background };
+  const cls = `${styles.avatar} ${shape === "rounded" ? styles.rounded : ""} ${dim ? styles.dim : ""}`;
   return (
-    <span className={`${styles.avatar} ${dim ? styles.dim : ""}`} style={style} aria-hidden="true">
+    <span className={cls} style={style} aria-hidden="true">
       {url ? (
         <img src={url} alt="" className={styles.img} />
       ) : (
-        <span className={styles.initials} style={{ background: colorFor(seed) }}>
-          {initials(name)}
-        </span>
+        <span className={styles.initials}>{initials(name)}</span>
       )}
     </span>
   );

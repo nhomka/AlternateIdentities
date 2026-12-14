@@ -1,8 +1,17 @@
 /**
  * Client-side room state: one WebSocket per room screen. The server is the
- * source of truth; this store only mirrors its latest snapshot.
+ * source of truth; this store mirrors its latest snapshot and adds only
+ * local UI state (pending messages, unread counts, the open channel).
  */
-import type { ClientMessage, ErrorCode, PublicRoom, ServerMessage } from "@ai/shared";
+import type {
+  Channel,
+  ChatMessage,
+  ClientMessage,
+  ErrorCode,
+  PersonaDraft,
+  PublicRoom,
+  ServerMessage,
+} from "@ai/shared";
 import { PartySocket } from "partysocket";
 import { create } from "zustand";
 import { uploadAvatar } from "./api";
@@ -12,13 +21,43 @@ export type ConnectionStatus = "connecting" | "open" | "reconnecting";
 /** Terminal states: the socket is closed for good and the UI should explain why. */
 export type EndReason = "room_not_found" | "kicked" | "banned" | "left";
 
+/** A message you sent that the server hasn't echoed back yet. */
+export interface PendingMessage {
+  clientMsgId: string;
+  channelId: string;
+  text: string;
+  failed: boolean;
+}
+
+/** How long a typing indicator stays up without a new typing event. */
+export const TYPING_TTL_MS = 4000;
+const TYPING_SEND_INTERVAL_MS = 1500;
+/** Errors that mean "your last message didn't go through". */
+const POST_ERRORS: ErrorCode[] = ["rate_limited", "invalid_text", "unknown_channel", "removed", "room_limit"];
+
 interface RoomStore {
   code: string | null;
   status: ConnectionStatus;
   room: PublicRoom | null;
   selfId: string | null;
+  /** Your own persona during play (never anyone else's). */
+  selfPersonaId: string | null;
+  /** Your persona draft during setup. */
+  draft: PersonaDraft | null;
   lastError: { code: ErrorCode; message: string; at: number } | null;
   ended: EndReason | null;
+  avatarUploadFailed: boolean;
+
+  // --- chat (playing) ---
+  channels: Channel[];
+  messages: Record<string, ChatMessage[]>;
+  pending: PendingMessage[];
+  /** channelId → personaId → expiry time. */
+  typing: Record<string, Record<string, number>>;
+  unread: Record<string, number>;
+  /** The channel on screen, or null (e.g. the chat list on phones). */
+  activeChannelId: string | null;
+
   connect(code: string): void;
   disconnect(): void;
   send(msg: ClientMessage): void;
@@ -28,27 +67,62 @@ interface RoomStore {
    * form unmounts the moment the join succeeds.
    */
   join(name: string, photo: Blob | null): void;
-  avatarUploadFailed: boolean;
   clearError(): void;
   markLeft(): void;
+
+  sendText(channelId: string, text: string): void;
+  retry(clientMsgId: string): void;
+  discard(clientMsgId: string): void;
+  notifyTyping(channelId: string): void;
+  /** Opens a side chat with these personas (reuses an existing one with the same members). */
+  openSideChat(memberPersonaIds: string[]): void;
+  setActiveChannel(channelId: string | null): void;
 }
 
 let socket: PartySocket | null = null;
 let photoAfterJoin: Blob | null = null;
+let sideChatReq: string | null = null;
+const lastTypingSent = new Map<string, number>();
+
+function newId(): string {
+  return crypto.randomUUID().replaceAll("-", "");
+}
+
+const emptyChat = {
+  channels: [] as Channel[],
+  messages: {} as Record<string, ChatMessage[]>,
+  pending: [] as PendingMessage[],
+  typing: {} as Record<string, Record<string, number>>,
+  unread: {} as Record<string, number>,
+  activeChannelId: null as string | null,
+};
 
 export const useRoom = create<RoomStore>((set, get) => ({
   code: null,
   status: "connecting",
   room: null,
   selfId: null,
+  selfPersonaId: null,
+  draft: null,
   lastError: null,
   ended: null,
   avatarUploadFailed: false,
+  ...emptyChat,
 
   connect(code) {
     if (socket && get().code === code) return;
     get().disconnect();
-    set({ code, status: "connecting", room: null, selfId: null, lastError: null, ended: null });
+    set({
+      code,
+      status: "connecting",
+      room: null,
+      selfId: null,
+      selfPersonaId: null,
+      draft: null,
+      lastError: null,
+      ended: null,
+      ...emptyChat,
+    });
 
     const ws = new PartySocket({
       host: location.host,
@@ -64,11 +138,20 @@ export const useRoom = create<RoomStore>((set, get) => ({
     });
     ws.addEventListener("message", (event: MessageEvent) => {
       if (socket !== ws || typeof event.data !== "string") return;
-      const msg = JSON.parse(event.data) as ServerMessage;
+      handle(JSON.parse(event.data) as ServerMessage);
+    });
+
+    function handle(msg: ServerMessage) {
       switch (msg.type) {
         case "room": {
           const justJoined = get().selfId === null && msg.selfId !== null;
-          set({ room: msg.room, selfId: msg.selfId, status: "open" });
+          set({
+            room: msg.room,
+            selfId: msg.selfId,
+            selfPersonaId: msg.selfPersonaId,
+            draft: msg.draft,
+            status: "open",
+          });
           if (justJoined && photoAfterJoin) {
             const photo = photoAfterJoin;
             photoAfterJoin = null;
@@ -76,18 +159,85 @@ export const useRoom = create<RoomStore>((set, get) => ({
           }
           break;
         }
+        case "chat": {
+          const messages: Record<string, ChatMessage[]> = {};
+          for (const c of msg.channels) messages[c.id] = [];
+          for (const m of msg.messages) messages[m.channelId]?.push(m);
+          const s = get();
+          const active =
+            s.activeChannelId && msg.channels.some((c) => c.id === s.activeChannelId)
+              ? s.activeChannelId
+              : null;
+          set({
+            channels: msg.channels,
+            messages,
+            // A snapshot can't tell us which pending messages made it: let the sender decide.
+            pending: s.pending.map((p) => ({ ...p, failed: true })),
+            typing: {},
+            activeChannelId: active,
+          });
+          break;
+        }
+        case "message": {
+          const m = msg.message;
+          set((s) => {
+            const fromSelf = "personaId" in m.sender && m.sender.personaId === s.selfPersonaId;
+            const counts = s.activeChannelId === m.channelId || fromSelf;
+            const typing = { ...s.typing };
+            if ("personaId" in m.sender && typing[m.channelId]) {
+              const { [m.sender.personaId]: _, ...rest } = typing[m.channelId] as Record<string, number>;
+              typing[m.channelId] = rest;
+            }
+            return {
+              messages: { ...s.messages, [m.channelId]: [...(s.messages[m.channelId] ?? []), m] },
+              pending: msg.clientMsgId
+                ? s.pending.filter((p) => p.clientMsgId !== msg.clientMsgId)
+                : s.pending,
+              unread: counts ? s.unread : { ...s.unread, [m.channelId]: (s.unread[m.channelId] ?? 0) + 1 },
+              typing,
+            };
+          });
+          break;
+        }
+        case "channel": {
+          set((s) => ({
+            channels: s.channels.some((c) => c.id === msg.channel.id)
+              ? s.channels
+              : [...s.channels, msg.channel],
+            messages: s.messages[msg.channel.id] ? s.messages : { ...s.messages, [msg.channel.id]: [] },
+          }));
+          if (msg.clientReqId && msg.clientReqId === sideChatReq) {
+            sideChatReq = null;
+            get().setActiveChannel(msg.channel.id);
+          }
+          break;
+        }
+        case "typing":
+          set((s) => ({
+            typing: {
+              ...s.typing,
+              [msg.channelId]: { ...s.typing[msg.channelId], [msg.personaId]: Date.now() + TYPING_TTL_MS },
+            },
+          }));
+          break;
         case "kicked":
           end("kicked");
           break;
         case "error":
-          if (msg.code === "room_not_found" || msg.code === "banned") end(msg.code);
-          else {
-            photoAfterJoin = null;
-            set({ lastError: { code: msg.code, message: msg.message, at: Date.now() } });
+          if (msg.code === "room_not_found" || msg.code === "banned") {
+            end(msg.code);
+            break;
           }
+          photoAfterJoin = null;
+          set((s) => ({
+            lastError: { code: msg.code, message: msg.message, at: Date.now() },
+            pending: POST_ERRORS.includes(msg.code)
+              ? s.pending.map((p, i) => (i === s.pending.length - 1 ? { ...p, failed: true } : p))
+              : s.pending,
+          }));
           break;
       }
-    });
+    }
 
     function end(reason: EndReason) {
       set({ ended: reason });
@@ -99,7 +249,8 @@ export const useRoom = create<RoomStore>((set, get) => ({
   disconnect() {
     socket?.close();
     socket = null;
-    set({ code: null, room: null, selfId: null });
+    lastTypingSent.clear();
+    set({ code: null, room: null, selfId: null, selfPersonaId: null, draft: null, ...emptyChat });
   },
 
   send(msg) {
@@ -118,6 +269,44 @@ export const useRoom = create<RoomStore>((set, get) => ({
 
   markLeft() {
     set({ ended: "left" });
+  },
+
+  sendText(channelId, text) {
+    const clientMsgId = newId();
+    set((s) => ({ pending: [...s.pending, { clientMsgId, channelId, text, failed: false }] }));
+    lastTypingSent.delete(channelId);
+    get().send({ type: "sendMessage", channelId, text, clientMsgId });
+  },
+
+  retry(clientMsgId) {
+    const p = get().pending.find((x) => x.clientMsgId === clientMsgId);
+    if (!p) return;
+    get().discard(clientMsgId);
+    get().sendText(p.channelId, p.text);
+  },
+
+  discard(clientMsgId) {
+    set((s) => ({ pending: s.pending.filter((p) => p.clientMsgId !== clientMsgId) }));
+  },
+
+  notifyTyping(channelId) {
+    if (!get().room?.settings.typingIndicators) return;
+    const now = Date.now();
+    if (now - (lastTypingSent.get(channelId) ?? 0) < TYPING_SEND_INTERVAL_MS) return;
+    lastTypingSent.set(channelId, now);
+    get().send({ type: "typing", channelId });
+  },
+
+  openSideChat(memberPersonaIds) {
+    sideChatReq = newId();
+    get().send({ type: "createSideChat", memberPersonaIds, clientReqId: sideChatReq });
+  },
+
+  setActiveChannel(channelId) {
+    set((s) => ({
+      activeChannelId: channelId,
+      unread: channelId ? { ...s.unread, [channelId]: 0 } : s.unread,
+    }));
   },
 }));
 

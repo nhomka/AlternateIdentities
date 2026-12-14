@@ -2,9 +2,11 @@ import { useEffect } from "react";
 import { Button } from "../components/Button";
 import { type EndReason, useRoom } from "../lib/roomStore";
 import { navigate } from "../lib/router";
+import { Game } from "./game/Game";
 import { Lobby } from "./Lobby";
 import { ProfileForm } from "./ProfileForm";
 import styles from "./RoomScreen.module.css";
+import { Setup } from "./Setup";
 
 const END_MESSAGES: Record<Exclude<EndReason, "left">, { title: string; body: string }> = {
   room_not_found: {
@@ -40,14 +42,26 @@ export function RoomScreen({ code }: { code: string }) {
     );
   } else if (!room) {
     body = <p className={`${styles.center} ${styles.dim}`}>Connecting…</p>;
+  } else if (!selfId && room.phase !== "lobby") {
+    body = (
+      <div className={styles.center}>
+        <h1 className={styles.title}>This game has started</h1>
+        <p className={styles.dim}>New players can only join while the room is in the lobby.</p>
+        <Button onClick={() => navigate("/")}>Back to start</Button>
+      </div>
+    );
   } else if (!selfId) {
     body = <ProfileForm mode="join" />;
-  } else {
+  } else if (room.phase === "lobby") {
     body = <Lobby />;
+  } else if (room.phase === "setup") {
+    body = <Setup />;
+  } else {
+    body = <Game />;
   }
 
   return (
-    <main className={styles.page}>
+    <main className={`${styles.page} ${room?.phase === "playing" && selfId && !ended ? styles.full : ""}`}>
       {status === "reconnecting" && !ended && (
         <div className={styles.banner} role="status">
           Connection lost. Reconnecting…
