@@ -48,122 +48,124 @@ export function Vote({ onViewChat }: { onViewChat: () => void }) {
   }
 
   return (
-    <section className={styles.vote} aria-label="Vote">
-      <header className={styles.voteHeader}>
-        <div>
-          <p className={styles.kicker}>
-            {game.final ? "Final vote · counts double" : `Round ${game.round} vote`}
-          </p>
-          <h1 className={styles.voteTitle}>Who's behind each persona?</h1>
-        </div>
-        <Button variant="ghost" onClick={onViewChat}>
-          View chats
-        </Button>
-      </header>
+    <div className={styles.scroll}>
+      <section className={styles.vote} aria-label="Vote">
+        <header className={styles.voteHeader}>
+          <div>
+            <p className={styles.kicker}>
+              {game.final ? "Final vote · counts double" : `Round ${game.round} vote`}
+            </p>
+            <h1 className={styles.voteTitle}>Who's behind each persona?</h1>
+          </div>
+          <Button variant="ghost" onClick={onViewChat}>
+            View chats
+          </Button>
+        </header>
 
-      <ol className={styles.rail} aria-label="Personas to vote on">
-        {targets.map((t, i) => (
-          <li key={t.id}>
+        <ol className={styles.rail} aria-label="Personas to vote on">
+          {targets.map((t, i) => (
+            <li key={t.id}>
+              <button
+                type="button"
+                className={`${styles.railItem} ${i === step ? styles.railCurrent : ""} ${draft[t.id] ? styles.railDone : ""}`}
+                onClick={() => setStep(i)}
+                aria-label={`${t.name}${draft[t.id] ? `: ${playerById.get(draft[t.id] as string)?.name}` : ""}`}
+                aria-current={i === step ? "step" : undefined}
+              >
+                <Avatar name={t.name} url={t.avatarUrl} seed={t.id} color={t.color} size={40} />
+                {draft[t.id] && (
+                  <span className={styles.railCheck} aria-hidden="true">
+                    ✓
+                  </span>
+                )}
+              </button>
+            </li>
+          ))}
+          <li>
             <button
               type="button"
-              className={`${styles.railItem} ${i === step ? styles.railCurrent : ""} ${draft[t.id] ? styles.railDone : ""}`}
-              onClick={() => setStep(i)}
-              aria-label={`${t.name}${draft[t.id] ? `: ${playerById.get(draft[t.id] as string)?.name}` : ""}`}
-              aria-current={i === step ? "step" : undefined}
+              className={`${styles.railReview} ${reviewing ? styles.railCurrent : ""}`}
+              onClick={() => setStep(targets.length)}
             >
-              <Avatar name={t.name} url={t.avatarUrl} seed={t.id} color={t.color} size={40} />
-              {draft[t.id] && (
-                <span className={styles.railCheck} aria-hidden="true">
-                  ✓
-                </span>
-              )}
+              Review
             </button>
           </li>
-        ))}
-        <li>
-          <button
-            type="button"
-            className={`${styles.railReview} ${reviewing ? styles.railCurrent : ""}`}
-            onClick={() => setStep(targets.length)}
-          >
-            Review
-          </button>
-        </li>
-      </ol>
+        </ol>
 
-      {!reviewing && target ? (
-        <div className={styles.voteStep} data-testid="vote-step">
-          <PersonaHeadline persona={target} />
-          <p className={styles.voteQuestion}>
-            Who is playing <strong>{target.name}</strong>?
-          </p>
-          <ul className={styles.candidates}>
-            {candidates.map((p) => {
-              const takenBy = personaByPlayer.get(p.id);
-              const selected = draft[target.id] === p.id;
-              const other =
-                takenBy && takenBy !== target.id ? targets.find((t) => t.id === takenBy) : undefined;
-              return (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    className={`${styles.candidate} ${selected ? styles.candidateSelected : ""}`}
-                    aria-pressed={selected}
-                    onClick={() => pick(target.id, p.id)}
-                    data-testid="candidate"
-                  >
-                    <Avatar name={p.name} url={p.avatarUrl} seed={p.id} size={40} />
-                    <span className={styles.candidateName}>{p.name}</span>
-                    {other && <span className={styles.candidateNote}>now on {other.name}</span>}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ) : (
-        <div className={styles.voteStep} data-testid="vote-review">
-          <ul className={styles.review}>
-            {targets.map((t, i) => {
-              const player = draft[t.id] ? playerById.get(draft[t.id] as string) : undefined;
-              return (
-                <li key={t.id}>
-                  <button type="button" className={styles.reviewItem} onClick={() => setStep(i)}>
-                    <Avatar name={t.name} url={t.avatarUrl} seed={t.id} color={t.color} size={44} />
-                    <span className={styles.reviewText}>
-                      <span className={styles.reviewPersona}>{t.name}</span>
-                      <span className={player ? styles.reviewPlayer : styles.reviewMissing}>
-                        {player ? `is ${player.name}` : "Not picked yet"}
-                      </span>
-                    </span>
-                    <span className={styles.reviewEdit}>Change</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <div className={styles.voteFooter}>
-            <p className={styles.voteStatus} role="status" data-testid="vote-status">
-              {submitted && !changed
-                ? "Your vote is in. You can change it until the vote closes."
-                : complete
-                  ? "Ready when you are."
-                  : "Pick a player for every persona."}
+        {!reviewing && target ? (
+          <div className={styles.voteStep} data-testid="vote-step">
+            <PersonaHeadline persona={target} />
+            <p className={styles.voteQuestion}>
+              Who is playing <strong>{target.name}</strong>?
             </p>
-            <Button
-              size="lg"
-              disabled={!complete || !changed}
-              onClick={() => send({ type: "submitVote", guesses: ballot })}
-            >
-              {submitted ? "Update vote" : "Submit vote"}
-            </Button>
+            <ul className={styles.candidates}>
+              {candidates.map((p) => {
+                const takenBy = personaByPlayer.get(p.id);
+                const selected = draft[target.id] === p.id;
+                const other =
+                  takenBy && takenBy !== target.id ? targets.find((t) => t.id === takenBy) : undefined;
+                return (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      className={`${styles.candidate} ${selected ? styles.candidateSelected : ""}`}
+                      aria-pressed={selected}
+                      onClick={() => pick(target.id, p.id)}
+                      data-testid="candidate"
+                    >
+                      <Avatar name={p.name} url={p.avatarUrl} seed={p.id} size={40} />
+                      <span className={styles.candidateName}>{p.name}</span>
+                      {other && <span className={styles.candidateNote}>now on {other.name}</span>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
-        </div>
-      )}
-      <p className={styles.voteProgress}>
-        {game.votedCount} of {game.eligibleCount} players have voted
-      </p>
-    </section>
+        ) : (
+          <div className={styles.voteStep} data-testid="vote-review">
+            <ul className={styles.review}>
+              {targets.map((t, i) => {
+                const player = draft[t.id] ? playerById.get(draft[t.id] as string) : undefined;
+                return (
+                  <li key={t.id}>
+                    <button type="button" className={styles.reviewItem} onClick={() => setStep(i)}>
+                      <Avatar name={t.name} url={t.avatarUrl} seed={t.id} color={t.color} size={44} />
+                      <span className={styles.reviewText}>
+                        <span className={styles.reviewPersona}>{t.name}</span>
+                        <span className={player ? styles.reviewPlayer : styles.reviewMissing}>
+                          {player ? `is ${player.name}` : "Not picked yet"}
+                        </span>
+                      </span>
+                      <span className={styles.reviewEdit}>Change</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className={styles.voteFooter}>
+              <p className={styles.voteStatus} role="status" data-testid="vote-status">
+                {submitted && !changed
+                  ? "Your vote is in. You can change it until the vote closes."
+                  : complete
+                    ? "Ready when you are."
+                    : "Pick a player for every persona."}
+              </p>
+              <Button
+                size="lg"
+                disabled={!complete || !changed}
+                onClick={() => send({ type: "submitVote", guesses: ballot })}
+              >
+                {submitted ? "Update vote" : "Submit vote"}
+              </Button>
+            </div>
+          </div>
+        )}
+        <p className={styles.voteProgress}>
+          {game.votedCount} of {game.eligibleCount} players have voted
+        </p>
+      </section>
+    </div>
   );
 }
 

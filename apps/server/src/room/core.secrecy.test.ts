@@ -372,6 +372,7 @@ describe("secrecy", () => {
         "final",
         "roundEndsAt",
         "voteEndsAt",
+        "advanceAt",
         "votedCount",
         "eligibleCount",
       ].sort(),

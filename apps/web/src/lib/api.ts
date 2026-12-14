@@ -15,11 +15,15 @@ async function parse<T>(res: Response): Promise<T> {
   return data;
 }
 
-export async function createRoom(): Promise<string> {
+/**
+ * Creates a room. During playtests the server may require a room-creation code
+ * (ADR 0004): it throws ApiError `create_code_required` / `create_code_invalid` then.
+ */
+export async function createRoom(createCode?: string): Promise<string> {
   const res = await fetch("/api/rooms", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ token: getDeviceToken() }),
+    body: JSON.stringify({ token: getDeviceToken(), createCode }),
   });
   return (await parse<{ code: string }>(res)).code;
 }

@@ -11,7 +11,11 @@ export function GameBar({ isHost, onHostTools }: { isHost: boolean; onHostTools:
   const room = useRoom((s) => s.room);
   const game = room?.game;
   const deadline =
-    game?.stage === "chat" ? game.roundEndsAt : game?.stage === "voting" ? game.voteEndsAt : null;
+    game?.stage === "chat"
+      ? game.roundEndsAt
+      : game?.stage === "voting"
+        ? game.voteEndsAt
+        : (game?.advanceAt ?? null);
   const now = useNow(deadline != null);
   if (!room || !game) return null;
   const finished = room.phase === "finished";
@@ -33,7 +37,8 @@ export function GameBar({ isHost, onHostTools }: { isHost: boolean; onHostTools:
           </span>
         )}
         {!finished && deadline != null && (
-          <span className={styles.countdown} role="timer" aria-label="Time left">
+          <span className={styles.countdown} role="timer" aria-label="Time left" data-testid="countdown">
+            {game.stage === "results" ? (game.final ? "Reveal in " : "Next round in ") : ""}
             {formatCountdown(deadline - now)}
           </span>
         )}
@@ -79,13 +84,14 @@ export function NextAction({ game, compact = false }: { game: GameStatus; compac
       </Button>
     );
   }
+  // Results: the game moves on by itself shortly (ADR 0004 §4); the host may skip ahead.
   return game.final ? (
     <Button size={size} onClick={() => send({ type: "reveal" })}>
-      Reveal who was who
+      Reveal now
     </Button>
   ) : (
     <Button size={size} onClick={() => send({ type: "nextRound" })}>
-      Start round {game.round + 1}
+      Start round {game.round + 1} now
     </Button>
   );
 }

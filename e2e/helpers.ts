@@ -6,9 +6,19 @@ export async function newPlayer(browser: Browser, opts: { mobile?: boolean } = {
   return context.newPage();
 }
 
+/** The room-creation code: `pnpm dev:e2e` sets "e2e-code"; `pnpm e2e:prod` passes the real one. */
+export const CREATE_CODE = process.env.E2E_CREATE_CODE || "e2e-code";
+
 export async function createRoom(page: Page): Promise<string> {
   await page.goto("/");
   await page.getByRole("button", { name: "Create a room" }).click();
+  // During playtests the server may ask for the room-creation code (ADR 0004).
+  const codeField = page.getByLabel(/Room-creation code/);
+  await Promise.race([page.waitForURL(/\/r\/[A-Z]{5}$/), codeField.waitFor()]);
+  if (await codeField.isVisible()) {
+    await codeField.fill(CREATE_CODE);
+    await page.getByRole("button", { name: "Create a room" }).click();
+  }
   await page.waitForURL(/\/r\/[A-Z]{5}$/);
   return new URL(page.url()).pathname.split("/").pop() as string;
 }

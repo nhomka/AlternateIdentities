@@ -115,6 +115,39 @@
   color: #5c5047;
 }
 
+.createCode {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.createCodeLabel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-weight: 600;
+}
+
+.createCodeHint {
+  color: var(--text-dim);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.createCodeInput {
+  padding: 10px 18px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 18px;
+}
+
+.createCodeInput:focus-visible {
+  outline: 2px solid var(--accent-hover);
+}
+
 .error {
   margin: 0;
   color: #ff9a85;

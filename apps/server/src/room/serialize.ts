@@ -110,6 +110,7 @@ export function toGameStatus(state: RoomState): GameStatus | null {
     final: g.final,
     roundEndsAt: g.roundEndsAt,
     voteEndsAt: g.voteEndsAt,
+    advanceAt: g.stage === "results" ? g.advanceAt : null,
     votedCount: g.stage === "voting" ? eligible.filter((p) => g.ballots[p.id]).length : 0,
     eligibleCount: eligible.length,
   };

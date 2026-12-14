@@ -10,7 +10,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** A big announcement from the Host (prompt, vote open, your results, new round). The same text stays in chat. */
+/** A big announcement from the Host: the vote opened, or your results. Prompts and new rounds are banners. */
 export function TakeoverCard({ takeover: t, personas, onClose }: Props) {
   let kicker: string;
   let title: string;
@@ -18,11 +18,6 @@ export function TakeoverCard({ takeover: t, personas, onClose }: Props) {
   let action = "Got it";
 
   switch (t.kind) {
-    case "prompt":
-      kicker = `Prompt · Round ${t.round}`;
-      title = t.text;
-      body = <p className={styles.cardHint}>Answer in General, in character.</p>;
-      break;
     case "voteOpened":
       kicker = t.final ? "Final vote" : `Round ${t.round}`;
       title = "Voting is open";
@@ -41,7 +36,7 @@ export function TakeoverCard({ takeover: t, personas, onClose }: Props) {
         <>
           <p className={styles.cardHint}>
             Only you can see your score.
-            {t.final ? " The host can now reveal who was who." : " Chat is open again."}
+            {t.final ? " Revealing who was who in a moment…" : " The next round starts in a moment."}
           </p>
           {t.summary && (
             <ul className={styles.summary} aria-label="How many identified each persona">
@@ -68,17 +63,9 @@ export function TakeoverCard({ takeover: t, personas, onClose }: Props) {
         </>
       );
       break;
-    case "roundStarted":
-      kicker = t.final ? "Final round" : `Round ${t.round} of ${t.totalRounds}`;
-      title = t.round === 1 ? "Let the chatting begin" : "Chat is open again";
-      body = (
-        <p className={styles.cardHint}>
-          {t.final
-            ? "This round ends with the final vote, worth double."
-            : "Talk, scheme, and work out who's who."}
-        </p>
-      );
-      break;
+    default:
+      // Prompts and new rounds are banners (Banner.tsx), never cards.
+      return null;
   }
 
   return (

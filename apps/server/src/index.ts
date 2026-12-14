@@ -1,6 +1,8 @@
 /**
  * Worker entry point. Routes:
  *   POST /api/rooms                 create a room          → { code }
+ *     (body: { token, createCode? }; 403 create_code_required/invalid if the room-creation
+ *     code is set and missing/wrong; 429 rate_limited)
  *   GET  /api/rooms/:code           does it exist?         → { exists, joinable }
  *   POST /api/rooms/:code/avatar                  real profile photo (lobby)
  *   POST /api/rooms/:code/persona-avatar          persona photo (setup)
@@ -14,6 +16,7 @@ import { generateRoomCode, LIMITS, normalizeRoomCode } from "@ai/shared";
 import { getServerByName, routePartykitRequest } from "partyserver";
 import { isValidDeviceToken, sha256Hex } from "./crypto";
 import type { Env } from "./env";
+import { allowed, checkCreateCode } from "./guard";
 
 export { RoomServer } from "./room/RoomServer";
 
@@ -46,6 +49,8 @@ export default {
           : json({ error: "method_not_allowed" }, 405);
       }
       if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+      if (!(await allowed(env.UPLOAD_LIMITER, request, env.RATE_LIMITS)))
+        return json({ error: "rate_limited" }, 429);
       if (action === "avatar")
         return upload(request, LIMITS.avatarMaxBytes, (t, b) => stub.uploadAvatar(t, b));
       if (action === "persona-avatar") {
@@ -81,9 +86,13 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 async function createRoom(request: Request, env: Env): Promise<Response> {
-  const body = (await request.json().catch(() => null)) as { token?: unknown } | null;
+  if (!(await allowed(env.CREATE_LIMITER, request, env.RATE_LIMITS)))
+    return json({ error: "rate_limited" }, 429);
+  const body = (await request.json().catch(() => null)) as { token?: unknown; createCode?: unknown } | null;
   const token = typeof body?.token === "string" ? body.token : null;
   if (!isValidDeviceToken(token)) return json({ error: "invalid_token" }, 400);
+  const gate = await checkCreateCode(env.ROOM_CREATE_CODE, body?.createCode);
+  if (gate !== "ok") return json({ error: `create_code_${gate}` }, 403);
   const tokenHash = await sha256Hex(token);
   // Codes are random; retry on the (rare) collision with a live room.
   for (let attempt = 0; attempt < 8; attempt++) {

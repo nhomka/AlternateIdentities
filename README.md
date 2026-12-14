@@ -2,7 +2,7 @@
 
 A party game for friends: everyone secretly plays a made-up persona in a shared group chat, schemes in private side chats, plays host-triggered minigames, and votes on **which friend is behind each persona**.
 
-Status: **Milestone 3** (rounds, votes, private results and the final reveal). Milestone 2 added secret personas, group chat and private side chats; Milestone 1 added rooms, the lobby and real profiles. Web first; iOS and Android later.
+Status: **Milestone 4** (hosted on Cloudflare for real playtests; the game moves on by itself between rounds). Milestone 3 added rounds, votes, private results and the final reveal; Milestone 2 added secret personas, group chat and private side chats; Milestone 1 added rooms, the lobby and real profiles. Web first; iOS and Android later.
 
 ## Quick start
 
@@ -20,5 +20,6 @@ Open http://localhost:5173. To test with several players, use separate browser p
 - [Market research](docs/market-research.md)
 - [Dev environment & Claude Code guide](docs/dev-environment-guide.md)
 - [Architecture decisions](docs/adr/)
+- [Deploying](docs/deploy.md)
 
 Inspired by the _Game Changer_ episode "Ratfish" (Dropout) and _The Circle_. Not affiliated with or endorsed by either.

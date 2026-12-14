@@ -1,6 +1,6 @@
 # ADR 0004: Hosting and playtest readiness (Milestone 4)
 
-- **Status:** Proposed (owner answers recorded 2026-12-14; awaiting acceptance)
+- **Status:** Accepted (2026-12-14; owner answers recorded below, PR #14 merged)
 - **Date:** 2026-12-14
 - **Deciders:** project owner (review/approve), Claude (author)
 - **Builds on:** ADR 0001 (Cloudflare Worker + one Durable Object per room, R2 for media), ADR 0003 (game loop, timers via the Durable Object alarm)

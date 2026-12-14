@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Avatar } from "../../components/Avatar";
 import { Button } from "../../components/Button";
 import { useRoom } from "../../lib/roomStore";
+import { navigate } from "../../lib/router";
 import styles from "./Loop.module.css";
 
 /**
@@ -25,80 +26,86 @@ export function Reveal({ onViewChat }: { onViewChat: () => void }) {
   const allFlipped = order.every((p) => flipped.has(p.id));
 
   return (
-    <section className={styles.reveal} aria-label="Who was who">
-      <header className={styles.voteHeader}>
-        <div>
-          <p className={styles.kicker}>The reveal</p>
-          <h1 className={styles.voteTitle}>Who was who</h1>
-        </div>
-        <div className={styles.panelRow}>
-          {!allFlipped && (
-            <Button variant="secondary" onClick={() => setFlipped(new Set(order.map((p) => p.id)))}>
-              Reveal all
+    <div className={styles.scroll}>
+      <section className={styles.reveal} aria-label="Who was who">
+        <header className={styles.voteHeader}>
+          <div>
+            <p className={styles.kicker}>The reveal</p>
+            <h1 className={styles.voteTitle}>Who was who</h1>
+          </div>
+          <div className={styles.panelRow}>
+            {!allFlipped && (
+              <Button variant="secondary" onClick={() => setFlipped(new Set(order.map((p) => p.id)))}>
+                Reveal all
+              </Button>
+            )}
+            <Button variant="ghost" onClick={onViewChat}>
+              View chats
             </Button>
-          )}
-          <Button variant="ghost" onClick={onViewChat}>
-            View chats
-          </Button>
-        </div>
-      </header>
+            {/* Only navigates: the room stays readable from its link until it expires. */}
+            <Button variant="ghost" onClick={() => navigate("/")}>
+              Back to home
+            </Button>
+          </div>
+        </header>
 
-      <ul className={styles.flipGrid}>
-        {order.map((p) => {
-          const player = players.get(owner.get(p.id) ?? "");
-          const guessers = last
-            ? Object.entries(last.ballots)
-                .filter(([, ballot]) => ballot[p.id] === player?.id)
-                .map(([voter]) => players.get(voter)?.name ?? "?")
-            : [];
-          const isFlipped = flipped.has(p.id);
-          return (
-            <li key={p.id}>
-              <button
-                type="button"
-                className={`${styles.flip} ${isFlipped ? styles.flipped : ""}`}
-                onClick={() => setFlipped((cur) => new Set(cur).add(p.id))}
-                aria-label={isFlipped ? `${p.name} was ${player?.name}` : `Reveal ${p.name}`}
-                data-testid="flip-card"
-              >
-                <span className={styles.flipInner}>
-                  <span className={styles.flipFront}>
-                    <Avatar name={p.name} url={p.avatarUrl} seed={p.id} color={p.color} size={88} />
-                    <span className={styles.flipName}>{p.name}</span>
-                    <span className={styles.flipHint}>Tap to reveal</span>
-                  </span>
-                  <span className={styles.flipBack} aria-hidden={!isFlipped}>
-                    <span className={styles.flipSmall}>{p.name} was</span>
-                    {player && (
-                      <Avatar name={player.name} url={player.avatarUrl} seed={player.id} size={72} />
-                    )}
-                    <span className={styles.flipName} data-testid="flip-player">
-                      {player?.name ?? "?"}
+        <ul className={styles.flipGrid}>
+          {order.map((p) => {
+            const player = players.get(owner.get(p.id) ?? "");
+            const guessers = last
+              ? Object.entries(last.ballots)
+                  .filter(([, ballot]) => ballot[p.id] === player?.id)
+                  .map(([voter]) => players.get(voter)?.name ?? "?")
+              : [];
+            const isFlipped = flipped.has(p.id);
+            return (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  className={`${styles.flip} ${isFlipped ? styles.flipped : ""}`}
+                  onClick={() => setFlipped((cur) => new Set(cur).add(p.id))}
+                  aria-label={isFlipped ? `${p.name} was ${player?.name}` : `Reveal ${p.name}`}
+                  data-testid="flip-card"
+                >
+                  <span className={styles.flipInner}>
+                    <span className={styles.flipFront}>
+                      <Avatar name={p.name} url={p.avatarUrl} seed={p.id} color={p.color} size={88} />
+                      <span className={styles.flipName}>{p.name}</span>
+                      <span className={styles.flipHint}>Tap to reveal</span>
                     </span>
-                    <span className={styles.flipSmall}>
-                      {p.removed
-                        ? "Removed during the game"
-                        : guessers.length === 0
-                          ? "Nobody guessed right"
-                          : `Guessed by ${guessers.join(", ")}`}
+                    <span className={styles.flipBack} aria-hidden={!isFlipped}>
+                      <span className={styles.flipSmall}>{p.name} was</span>
+                      {player && (
+                        <Avatar name={player.name} url={player.avatarUrl} seed={player.id} size={72} />
+                      )}
+                      <span className={styles.flipName} data-testid="flip-player">
+                        {player?.name ?? "?"}
+                      </span>
+                      <span className={styles.flipSmall}>
+                        {p.removed
+                          ? "Removed during the game"
+                          : guessers.length === 0
+                            ? "Nobody guessed right"
+                            : `Guessed by ${guessers.join(", ")}`}
+                      </span>
                     </span>
                   </span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
 
-      {allFlipped ? (
-        <>
-          <Scoreboard reveal={reveal} players={players} selfId={selfId} />
-          <History reveal={reveal} players={players} personas={personas} owner={owner} />
-        </>
-      ) : (
-        <p className={styles.revealHint}>Flip every card to see the scores.</p>
-      )}
-    </section>
+        {allFlipped ? (
+          <>
+            <Scoreboard reveal={reveal} players={players} selfId={selfId} />
+            <History reveal={reveal} players={players} personas={personas} owner={owner} />
+          </>
+        ) : (
+          <p className={styles.revealHint}>Flip every card to see the scores.</p>
+        )}
+      </section>
+    </div>
   );
 }
 

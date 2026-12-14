@@ -3,7 +3,9 @@
   "name": "alternate-identities",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
-  "observability": { "enabled": true },
+  // Error and console logs only: per-request logs would record URLs, and the room
+  // WebSocket URL carries the device token (ADR 0004 §3).
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   // The web app's production build, served by the same Worker.
   "assets": {
     "directory": "../web/dist",
@@ -14,5 +16,11 @@
     "bindings": [{ "name": "Room", "class_name": "RoomServer" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomServer"] }],
-  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "alternate-identities-media" }]
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "alternate-identities-media" }],
+  // Per-IP limits (ADR 0004 §2). Per Cloudflare location and approximate; per-room limits still apply.
+  // Generous for uploads: a group playing in one room shares one IP.
+  "ratelimits": [
+    { "name": "CREATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } },
+    { "name": "UPLOAD_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }
+  ]
 }
