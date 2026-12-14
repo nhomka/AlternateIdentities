@@ -19,7 +19,8 @@ export default defineConfig({
   ],
   webServer: {
     command: "pnpm dev",
-    url: "http://localhost:5173",
+    // An API route, so we wait for the Worker behind Vite's proxy, not just Vite.
+    url: "http://localhost:5173/api/rooms/AAAAA",
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
     env: { WRANGLER_SEND_METRICS: "false" },
