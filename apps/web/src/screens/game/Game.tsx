@@ -8,16 +8,33 @@ import { ProfileCard } from "../../components/ProfileCard";
 import { useRoom, useSelf } from "../../lib/roomStore";
 import { Composer } from "./Composer";
 import styles from "./Game.module.css";
+import { GameBar } from "./GameBar";
+import { HostPanel } from "./HostPanel";
+import loop from "./Loop.module.css";
 import { MessageList } from "./MessageList";
-import { channelMembers, channelTitle, personaMap } from "./model";
+import { channelMembers, channelTitle, personaMap, sortChannels } from "./model";
+import { Reveal } from "./Reveal";
+import { TakeoverCard } from "./TakeoverCard";
 import { useIsWide } from "./useIsWide";
+import { Vote } from "./Vote";
 
-type Dialog = { kind: "persona"; personaId: string } | { kind: "newChat" } | { kind: "players" } | null;
+type Dialog =
+  | { kind: "persona"; personaId: string }
+  | { kind: "newChat" }
+  | { kind: "players" }
+  | { kind: "host" }
+  | null;
+
+/** Can players post and open side chats right now? (Not while voting, not after the game.) */
+function useChatOpen(): boolean {
+  return useRoom((s) => s.room?.phase === "playing" && s.room.game?.stage !== "voting");
+}
 
 /**
- * The game: general chat + side chats. Two panes on tablet/desktop (chats and
- * personas on the left, the open chat on the right); on phones the list and the
- * chat are separate views.
+ * The game: a status bar, then general chat + side chats. Two panes on
+ * tablet/desktop (chats and personas on the left, the open chat on the right);
+ * on phones the list and the chat are separate views. While voting the ballot
+ * takes over, and once finished the reveal does (chats stay readable).
  */
 export function Game() {
   const room = useRoom((s) => s.room);
@@ -28,6 +45,12 @@ export function Game() {
   const self = useSelf();
   const wide = useIsWide();
   const [dialog, setDialog] = useState<Dialog>(null);
+  const myVote = useRoom((s) => s.myVote);
+  const takeover = useRoom((s) => s.takeovers[0]);
+  const dismissTakeover = useRoom((s) => s.dismissTakeover);
+  // "View chats" from the vote or the reveal lasts until the stage changes.
+  const stageKey = `${room?.phase}:${room?.game?.round}:${room?.game?.stage}`;
+  const [peekKey, setPeekKey] = useState<string | null>(null);
 
   const personas = useMemo(() => (room ? personaMap(room) : new Map<string, PublicPersona>()), [room]);
   const general = channels.find((c) => c.kind === "general");
@@ -42,36 +65,55 @@ export function Game() {
   const active = channels.find((c) => c.id === activeChannelId) ?? null;
   const showList = wide || !active;
   const showChat = active !== null;
+  const finished = room.phase === "finished";
+  const peeking = peekKey === stageKey;
+  const showVote = !finished && room.game?.stage === "voting" && !peeking;
+  const showReveal = finished && !peeking;
+  const backToMain = peeking ? () => setPeekKey(null) : undefined;
 
   return (
-    <div className={styles.game}>
-      {showList && (
-        <Sidebar
-          me={me}
-          channels={channels}
-          personas={personas}
-          activeId={active?.id ?? null}
-          onOpenChannel={setActiveChannel}
-          onOpenPersona={(personaId) => setDialog({ kind: "persona", personaId })}
-          onNewChat={() => setDialog({ kind: "newChat" })}
-          onPlayers={() => setDialog({ kind: "players" })}
-        />
-      )}
-      {showChat && active && (
-        <ChatPane
-          channel={active}
-          personas={personas}
-          showBack={!wide}
-          onBack={() => setActiveChannel(null)}
-          onOpenPersona={(personaId) => setDialog({ kind: "persona", personaId })}
-        />
+    <div className={styles.screen}>
+      <GameBar isHost={self.isHost} onHostTools={() => setDialog({ kind: "host" })} />
+      {showVote ? (
+        <Vote key={`${room.game?.round}-${myVote ? 1 : 0}`} onViewChat={() => setPeekKey(stageKey)} />
+      ) : showReveal ? (
+        <Reveal onViewChat={() => setPeekKey(stageKey)} />
+      ) : (
+        <div className={styles.game}>
+          {showList && (
+            <Sidebar
+              me={me}
+              channels={channels}
+              personas={personas}
+              activeId={active?.id ?? null}
+              onOpenChannel={setActiveChannel}
+              onOpenPersona={(personaId) => setDialog({ kind: "persona", personaId })}
+              onNewChat={() => setDialog({ kind: "newChat" })}
+              onPlayers={() => setDialog({ kind: "players" })}
+            />
+          )}
+          {showChat && active && (
+            <ChatPane
+              channel={active}
+              personas={personas}
+              showBack={!wide}
+              onBack={() => setActiveChannel(null)}
+              onOpenPersona={(personaId) => setDialog({ kind: "persona", personaId })}
+              onReturn={backToMain}
+            />
+          )}
+        </div>
       )}
 
+      {takeover && !finished && !dialog && (
+        <TakeoverCard takeover={takeover} personas={personas} onClose={dismissTakeover} />
+      )}
       {dialog?.kind === "persona" && (
         <PersonaDialog personaId={dialog.personaId} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "newChat" && <NewChatDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === "players" && <PlayersDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === "host" && <HostPanel onClose={() => setDialog(null)} />}
     </div>
   );
 }
@@ -102,11 +144,10 @@ function Sidebar({
   const room = useRoom((s) => s.room);
   const selfPersonaId = useRoom((s) => s.selfPersonaId);
   const unread = useRoom((s) => s.unread);
+  const chatOpen = useChatOpen();
   if (!room) return null;
 
-  const sorted = [...channels].sort((a, b) =>
-    a.kind === b.kind ? a.createdAt - b.createdAt : a.kind === "general" ? -1 : 1,
-  );
+  const sorted = sortChannels(channels);
 
   return (
     <aside className={styles.sidebar}>
@@ -122,9 +163,11 @@ function Sidebar({
 
       <div className={styles.sectionHead}>
         <h2 className={styles.sectionLabel}>Chats</h2>
-        <button type="button" className={styles.linkButton} onClick={onNewChat}>
-          + New private chat
-        </button>
+        {chatOpen && (
+          <button type="button" className={styles.linkButton} onClick={onNewChat}>
+            + New private chat
+          </button>
+        )}
       </div>
       <ul className={styles.channelList}>
         {sorted.map((c) => {
@@ -142,6 +185,10 @@ function Sidebar({
                   {c.kind === "general" ? (
                     <span className={styles.generalIcon} aria-hidden="true">
                       #
+                    </span>
+                  ) : c.kind === "host" ? (
+                    <span className={styles.hostIcon} aria-hidden="true">
+                      HOST
                     </span>
                   ) : (
                     others
@@ -205,9 +252,11 @@ interface ChatPaneProps {
   showBack: boolean;
   onBack: () => void;
   onOpenPersona: (id: string) => void;
+  /** Back to the vote or the reveal, when the player stepped out of it to read chats. */
+  onReturn?: () => void;
 }
 
-function ChatPane({ channel, personas, showBack, onBack, onOpenPersona }: ChatPaneProps) {
+function ChatPane({ channel, personas, showBack, onBack, onOpenPersona, onReturn }: ChatPaneProps) {
   const room = useRoom((s) => s.room);
   const selfPersonaId = useRoom((s) => s.selfPersonaId);
   const messages = useRoom((s) => s.messages[channel.id]);
@@ -218,6 +267,7 @@ function ChatPane({ channel, personas, showBack, onBack, onOpenPersona }: ChatPa
     () => allPending.filter((p) => p.channelId === channel.id),
     [allPending, channel.id],
   );
+  const chatOpen = useChatOpen();
   if (!room) return null;
 
   const title = channelTitle(channel, personas, selfPersonaId);
@@ -233,7 +283,11 @@ function ChatPane({ channel, personas, showBack, onBack, onOpenPersona }: ChatPa
         )}
         <div className={styles.chatTitles}>
           <p className={styles.sectionLabel}>
-            {channel.kind === "general" ? "General chat" : "Private chat"}
+            {channel.kind === "general"
+              ? "General chat"
+              : channel.kind === "host"
+                ? "Only you see this"
+                : "Private chat"}
           </p>
           <h1 className={styles.chatTitle} data-testid="chat-title">
             {channel.kind === "general" ? `Everyone (${members.length})` : title}
@@ -264,12 +318,52 @@ function ChatPane({ channel, personas, showBack, onBack, onOpenPersona }: ChatPa
         onDiscard={discard}
       />
       <TypingLine channelId={channel.id} personas={personas} />
-      <Composer
-        key={channel.id}
-        channelId={channel.id}
-        placeholder={channel.kind === "general" ? "Message everyone…" : `Message ${title}…`}
-      />
+      {channel.kind === "host" ? (
+        <ClosedNotice
+          text="Only the Host posts here. Your score lands here after each vote."
+          onReturn={onReturn}
+        />
+      ) : room.phase === "finished" ? (
+        <ClosedNotice
+          text="The game is over. Chats are read-only."
+          onReturn={onReturn}
+          returnLabel="Back to the reveal"
+        />
+      ) : !chatOpen ? (
+        <ClosedNotice
+          text="Chat reopens after the vote."
+          onReturn={onReturn}
+          returnLabel="Back to the vote"
+        />
+      ) : (
+        <Composer
+          key={channel.id}
+          channelId={channel.id}
+          placeholder={channel.kind === "general" ? "Message everyone…" : `Message ${title}…`}
+        />
+      )}
     </section>
+  );
+}
+
+function ClosedNotice({
+  text,
+  onReturn,
+  returnLabel = "Back",
+}: {
+  text: string;
+  onReturn: (() => void) | undefined;
+  returnLabel?: string;
+}) {
+  return (
+    <div className={loop.closed} data-testid="chat-closed">
+      <span>{text}</span>
+      {onReturn && (
+        <Button variant="secondary" onClick={onReturn}>
+          {returnLabel}
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -310,6 +404,7 @@ function PersonaDialog({ personaId, onClose }: { personaId: string; onClose: () 
   const send = useRoom((s) => s.send);
   const openSideChat = useRoom((s) => s.openSideChat);
   const self = useSelf();
+  const chatOpen = useChatOpen();
   const persona = room?.personas.find((p) => p.id === personaId);
   if (!room || !persona || !self) return null;
 
@@ -317,7 +412,8 @@ function PersonaDialog({ personaId, onClose }: { personaId: string; onClose: () 
     ? room.players.find((p) => p.id === persona.revealedPlayerId)
     : undefined;
   const isMe = persona.id === selfPersonaId;
-  const canRemove = self.isHost && room.settings.allowKickInGame && !isMe && !persona.removed;
+  const canRemove =
+    self.isHost && room.settings.allowKickInGame && room.phase === "playing" && !isMe && !persona.removed;
 
   function remove() {
     if (!persona) return;
@@ -348,7 +444,7 @@ function PersonaDialog({ personaId, onClose }: { personaId: string; onClose: () 
             Remove from game
           </Button>
         )}
-        {!isMe && !persona.removed && (
+        {!isMe && !persona.removed && chatOpen && (
           <Button
             onClick={() => {
               openSideChat([persona.id]);
@@ -415,7 +511,7 @@ function PlayersDialog({ onClose }: { onClose: () => void }) {
   const send = useRoom((s) => s.send);
   const self = useSelf();
   if (!room || !self) return null;
-  const canRemove = self.isHost && room.settings.allowKickInGame;
+  const canRemove = self.isHost && room.settings.allowKickInGame && room.phase === "playing";
 
   function remove(playerId: string, name: string) {
     const ok = confirm(

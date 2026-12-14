@@ -4,13 +4,16 @@
  * local UI state (pending messages, unread counts, the open channel).
  */
 import type {
+  Ballot,
   Channel,
   ChatMessage,
   ClientMessage,
   ErrorCode,
   PersonaDraft,
   PublicRoom,
+  RevealData,
   ServerMessage,
+  Takeover,
 } from "@ai/shared";
 import { PartySocket } from "partysocket";
 import { create } from "zustand";
@@ -58,6 +61,14 @@ interface RoomStore {
   /** The channel on screen, or null (e.g. the chat list on phones). */
   activeChannelId: string | null;
 
+  // --- game loop ---
+  /** Your own ballot for the current round, as the server holds it (null = not voted yet). */
+  myVote: { round: number; guesses: Ballot } | null;
+  /** Announcement cards waiting to be shown, oldest first. */
+  takeovers: Takeover[];
+  /** Everything revealed at the end (finished games only). */
+  reveal: RevealData | null;
+
   connect(code: string): void;
   disconnect(): void;
   send(msg: ClientMessage): void;
@@ -77,6 +88,7 @@ interface RoomStore {
   /** Opens a side chat with these personas (reuses an existing one with the same members). */
   openSideChat(memberPersonaIds: string[]): void;
   setActiveChannel(channelId: string | null): void;
+  dismissTakeover(): void;
 }
 
 let socket: PartySocket | null = null;
@@ -95,6 +107,9 @@ const emptyChat = {
   typing: {} as Record<string, Record<string, number>>,
   unread: {} as Record<string, number>,
   activeChannelId: null as string | null,
+  myVote: null as { round: number; guesses: Ballot } | null,
+  takeovers: [] as Takeover[],
+  reveal: null as RevealData | null,
 };
 
 export const useRoom = create<RoomStore>((set, get) => ({
@@ -145,6 +160,10 @@ export const useRoom = create<RoomStore>((set, get) => ({
       switch (msg.type) {
         case "room": {
           const justJoined = get().selfId === null && msg.selfId !== null;
+          const g = msg.room.game;
+          // A ballot belongs to one round's vote: drop it once that vote is over.
+          const vote = get().myVote;
+          if (vote && (!g || g.round !== vote.round || g.stage !== "voting")) set({ myVote: null });
           set({
             room: msg.room,
             selfId: msg.selfId,
@@ -219,6 +238,15 @@ export const useRoom = create<RoomStore>((set, get) => ({
               [msg.channelId]: { ...s.typing[msg.channelId], [msg.personaId]: Date.now() + TYPING_TTL_MS },
             },
           }));
+          break;
+        case "myVote":
+          set({ myVote: msg.guesses ? { round: msg.round, guesses: msg.guesses } : null });
+          break;
+        case "takeover":
+          set((s) => ({ takeovers: [...s.takeovers, msg.takeover] }));
+          break;
+        case "reveal":
+          set({ reveal: msg.reveal, takeovers: [] });
           break;
         case "kicked":
           end("kicked");
@@ -300,6 +328,10 @@ export const useRoom = create<RoomStore>((set, get) => ({
   openSideChat(memberPersonaIds) {
     sideChatReq = newId();
     get().send({ type: "createSideChat", memberPersonaIds, clientReqId: sideChatReq });
+  },
+
+  dismissTakeover() {
+    set((s) => ({ takeovers: s.takeovers.slice(1) }));
   },
 
   setActiveChannel(channelId) {
