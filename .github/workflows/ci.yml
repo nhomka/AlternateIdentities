@@ -36,7 +36,10 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      # Browser only, no --with-deps: the runner image already ships Chrome's system
+      # libraries, and --with-deps runs apt-get update, which fails whenever one of the
+      # image's third-party apt repos is down (seen 2026-12-14: packages.microsoft.com 403).
+      - run: pnpm exec playwright install chromium
       - run: pnpm e2e
       - uses: actions/upload-artifact@v4
         if: failure()
