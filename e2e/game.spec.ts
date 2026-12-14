@@ -1,5 +1,15 @@
 import { expect, type Page, test } from "@playwright/test";
-import { buildPersona, makeJpeg, openChat, openPersona, roomWith, say, showList } from "./helpers";
+import {
+  buildPersona,
+  dismissCards,
+  makeJpeg,
+  openChat,
+  openPersona,
+  roomWith,
+  say,
+  showList,
+  takeCard,
+} from "./helpers";
 
 // Three players, each in their own browser context: these flows need more than the default 30s.
 test.describe.configure({ timeout: 90_000 });
@@ -14,7 +24,10 @@ async function startGame(pages: Page[], personas: string[]): Promise<void> {
     await buildPersona(page, { name: personas[i] as string, profession: "Side table" });
   }
   await host.getByRole("button", { name: "Begin game" }).click();
-  for (const page of pages) await expect(page.getByTestId("persona-pill")).toHaveCount(personas.length);
+  for (const page of pages) {
+    await takeCard(page, "roundStarted");
+    await expect(page.getByTestId("persona-pill")).toHaveCount(personas.length);
+  }
 }
 
 test("setup: drafts stay private, and the host begins once everyone is ready", async ({ browser }) => {
@@ -48,6 +61,7 @@ test("setup: drafts stay private, and the host begins once everyone is ready", a
   await ben.getByRole("button", { name: "I'm ready" }).click();
   await buildPersona(host, { name: "Moth" });
   await host.getByRole("button", { name: "Begin game" }).click();
+  for (const p of pages) await dismissCards(p);
 
   // Everyone sees every persona, alphabetically, and knows only their own.
   for (const p of pages) {
@@ -84,7 +98,7 @@ test("chat: general messages, private side chats, typing, and images", async ({ 
   await openChat(ben, "Grandma");
   await expect(ben.getByTestId("message").last()).toContainText("I know it's you.");
   await showList(host);
-  await expect(host.getByTestId("channel")).toHaveCount(1);
+  await expect(host.getByTestId("channel")).toHaveText([/Host/, /General chat/]);
 
   // Image messages land in the chat, served from our media route.
   const jpeg = await makeJpeg(ben, "#5b7fd1");
@@ -114,7 +128,7 @@ test("the host can remove a persona mid-game, which reveals who it was", async (
 
   await expect(ben.getByRole("heading", { name: "You were removed" })).toBeVisible();
   await openChat(cai, "General chat");
-  await expect(cai.getByTestId("host-message")).toContainText(
+  await expect(cai.getByTestId("host-message").last()).toContainText(
     "Ben has been removed. They were playing The Landlord.",
   );
   await showList(cai);

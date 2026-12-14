@@ -98,3 +98,40 @@ export async function say(page: Page, text: string): Promise<void> {
   await page.getByLabel("Message", { exact: true }).fill(text);
   await page.getByRole("button", { name: "Send", exact: true }).click();
 }
+
+/** Closes every Host announcement card currently queued on this page. */
+export async function dismissCards(page: Page): Promise<void> {
+  const card = page.getByTestId("takeover");
+  while (await card.isVisible()) {
+    await card.getByRole("button").click();
+    await page.waitForTimeout(50);
+  }
+}
+
+/** Waits for a Host announcement card of this kind, checks it, and closes it. */
+export async function takeCard(page: Page, kind: string, text?: string | RegExp): Promise<void> {
+  const card = page.locator(`[data-testid="takeover"][data-kind="${kind}"]`);
+  await card.waitFor();
+  if (text) await card.getByText(text).first().waitFor();
+  await card.getByRole("button").click();
+  await card.waitFor({ state: "detached" });
+}
+
+/**
+ * Fills in the ballot (persona name → player name) step by step and submits it.
+ * `last`: this is the final ballot, so the vote closes instead of confirming.
+ */
+export async function castVote(page: Page, picks: Record<string, string>, last = false): Promise<void> {
+  const step = page.getByTestId("vote-step");
+  for (let i = 0; i < Object.keys(picks).length; i++) {
+    const persona = (await step.getByRole("heading").textContent()) as string;
+    const player = picks[persona];
+    if (!player) throw new Error(`no pick for ${persona}`);
+    await step.getByTestId("candidate").filter({ hasText: player }).click();
+    await step.getByRole("heading", { name: persona, exact: true }).waitFor({ state: "detached" });
+  }
+  await page.getByTestId("vote-review").waitFor();
+  await page.getByRole("button", { name: /Submit vote|Update vote/ }).click();
+  if (last) await page.getByTestId("vote-review").waitFor({ state: "detached" });
+  else await page.getByTestId("vote-status").getByText("Your vote is in").waitFor();
+}
