@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { buildPersona, castVote, openChat, roomWith, say, takeCard } from "./helpers";
+import { buildPersona, castVote, openChat, roomWith, takeCard } from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -24,6 +24,7 @@ async function begin(pages: Page[]): Promise<void> {
 }
 
 test("a full game: prompts, two votes, private results, and the reveal", async ({ browser }) => {
+  test.setTimeout(150_000); // includes the real 15 s results intermission and 5 s drumroll
   const { pages } = await roomWith(browser, ["Hana", "Ben", "Cai"]);
   const [host, ben, cai] = pages as [Page, Page, Page];
 
@@ -33,18 +34,24 @@ test("a full game: prompts, two votes, private results, and the reveal", async (
   await expect(ben.getByLabel("Rounds")).toBeDisabled();
   await begin(pages);
 
-  for (const p of pages) await takeCard(p, "roundStarted", "Let the chatting begin");
+  for (const p of pages) await expectBanner(p, "Let the chatting begin");
   await expect(ben.getByTestId("game-bar")).toContainText("Round 1 of 2");
   await expect(ben.getByRole("button", { name: "Host tools" })).toHaveCount(0);
 
-  // The host sends a custom prompt; everyone gets a card, and it stays in General.
+  // The host sends a custom prompt. It arrives as a banner that doesn't interrupt typing,
+  // and it stays in General.
+  await openChat(ben, "General chat");
+  const composer = ben.getByLabel("Message", { exact: true });
+  await composer.fill("Collecting rent, obvi");
   await host.getByRole("button", { name: "Host tools" }).click();
   await host.getByLabel("Custom prompt").fill("Describe your ideal Sunday");
   await host.getByRole("button", { name: "Send", exact: true }).last().click();
-  for (const p of pages) await takeCard(p, "prompt", "Describe your ideal Sunday");
-  await openChat(ben, "General chat");
+  for (const p of pages) await expectBanner(p, "Describe your ideal Sunday");
+  await expect(composer).toBeFocused();
+  await composer.pressSequentially("ously.");
+  await ben.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(ben.getByTestId("message").last()).toContainText("Collecting rent, obviously.");
   await expect(ben.getByTestId("host-message").last()).toContainText("Describe your ideal Sunday");
-  await say(ben, "Collecting rent, obviously.");
 
   // Round 1 vote. Chat is closed meanwhile.
   await host.getByRole("button", { name: "Start the vote" }).click();
@@ -75,20 +82,23 @@ test("a full game: prompts, two votes, private results, and the reveal", async (
     "Round 1: you matched 0 of 2 personas correctly.",
   );
   await expect(cai.getByTestId("chat-closed")).toContainText("Only the Host posts here");
+  // Chat stays closed during the short results intermission.
+  await openChat(cai, "General chat");
+  await expect(cai.getByTestId("chat-closed")).toContainText("Chat reopens when the next round starts.");
+  await expect(host.getByTestId("countdown")).toContainText("Next round in");
 
-  // Round 2 is the final one.
-  await host.getByRole("button", { name: "Start round 2" }).click();
-  for (const p of pages) await takeCard(p, "roundStarted", "Chat is open again");
+  // Round 2 (the final one) starts by itself after the intermission.
+  for (const p of pages) await expectBanner(p, "Chat is open again", 25_000);
+  await expect(cai.getByLabel("Message", { exact: true })).toBeVisible();
   await expect(cai.getByTestId("game-bar")).toContainText("Final round");
   await host.getByRole("button", { name: "Start the final vote" }).click();
   for (const p of pages) await takeCard(p, "voteOpened", "This vote counts double");
   await castVote(host, RIGHT.Hana);
   await castVote(ben, RIGHT.Ben);
   await castVote(cai, RIGHT.Cai, true);
-  for (const p of pages) await takeCard(p, "results", "The host can now reveal who was who");
+  for (const p of pages) await takeCard(p, "results", "Revealing who was who in a moment");
 
-  // The reveal.
-  await host.getByRole("button", { name: "Reveal who was who" }).click();
+  // The reveal starts by itself after a short drumroll.
   for (const p of pages) {
     await expect(p.getByRole("heading", { name: "Who was who" })).toBeVisible();
     await expect(p.getByText("Flip every card to see the scores.")).toBeVisible();
@@ -117,4 +127,12 @@ test("a full game: prompts, two votes, private results, and the reveal", async (
   await expect(ben.getByTestId("chat-closed")).toContainText("The game is over");
   await ben.reload();
   await expect(ben.getByRole("heading", { name: "Who was who" })).toBeVisible();
+
+  // And there's a way out.
+  await ben.getByRole("button", { name: "Back to home" }).click();
+  await expect(ben.getByRole("button", { name: "Create a room" })).toBeVisible();
 });
+
+async function expectBanner(page: Page, text: string, timeout?: number): Promise<void> {
+  await expect(page.getByTestId("banner")).toContainText(text, { timeout });
+}

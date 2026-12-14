@@ -8,12 +8,14 @@
   },
   "scripts": {
     "dev": "pnpm --parallel --filter @ai/web --filter @ai/server run dev",
+    "dev:e2e": "pnpm --parallel --filter @ai/web --filter @ai/server run dev:e2e",
     "build": "pnpm --filter @ai/web run build",
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm -r run test",
     "check": "biome check .",
     "fix": "biome check --write .",
     "e2e": "playwright test",
+    "e2e:prod": "node scripts/e2e-prod.mjs",
     "deploy": "pnpm run build && pnpm --filter @ai/server run deploy"
   },
   "devDependencies": {

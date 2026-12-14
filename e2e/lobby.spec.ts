@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createRoom, joinAs, makeJpeg, newPlayer } from "./helpers";
+import { CREATE_CODE, createRoom, joinAs, makeJpeg, newPlayer } from "./helpers";
 
 test("host creates a room and friends join by code and by link", async ({ browser }) => {
   const host = await newPlayer(browser);
@@ -86,4 +86,29 @@ test("unknown room codes are handled", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText("No room with that code");
   await page.goto("/r/ZZZZZ");
   await expect(page.getByRole("heading", { name: "Room not found" })).toBeVisible();
+});
+
+test("during playtests, creating a room needs the room-creation code", async ({ browser }) => {
+  const page = await newPlayer(browser);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Create a room" }).click();
+  const field = page.getByLabel(/Room-creation code/);
+  // A plain `pnpm dev` server has no code configured; `pnpm dev:e2e` (what Playwright starts) does.
+  const asked = await field.waitFor({ timeout: 5_000 }).then(
+    () => true,
+    () => false,
+  );
+  test.skip(!asked, "this server has no room-creation code configured");
+
+  await field.fill("not the code");
+  await page.getByRole("button", { name: "Create a room" }).click();
+  await expect(page.getByRole("alert")).toHaveText("That room-creation code isn't right.");
+  await field.fill(` ${CREATE_CODE.toUpperCase()} `); // case and spaces don't matter
+  await page.getByRole("button", { name: "Create a room" }).click();
+  await page.waitForURL(/\/r\/[A-Z]{5}$/);
+
+  // Remembered on this device: the next room needs no typing.
+  await page.goto("/");
+  await page.getByRole("button", { name: "Create a room" }).click();
+  await page.waitForURL(/\/r\/[A-Z]{5}$/);
 });

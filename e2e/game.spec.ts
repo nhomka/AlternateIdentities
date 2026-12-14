@@ -8,7 +8,6 @@ import {
   roomWith,
   say,
   showList,
-  takeCard,
 } from "./helpers";
 
 // Three players, each in their own browser context: these flows need more than the default 30s.
@@ -24,10 +23,7 @@ async function startGame(pages: Page[], personas: string[]): Promise<void> {
     await buildPersona(page, { name: personas[i] as string, profession: "Side table" });
   }
   await host.getByRole("button", { name: "Begin game" }).click();
-  for (const page of pages) {
-    await takeCard(page, "roundStarted");
-    await expect(page.getByTestId("persona-pill")).toHaveCount(personas.length);
-  }
+  for (const page of pages) await expect(page.getByTestId("persona-pill")).toHaveCount(personas.length);
 }
 
 test("setup: drafts stay private, and the host begins once everyone is ready", async ({ browser }) => {
