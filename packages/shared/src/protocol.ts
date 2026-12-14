@@ -54,7 +54,9 @@ export const ClientMessage = z.discriminatedUnion("type", [
   /** Leave the room for good (lobby only). */
   z.object({ type: z.literal("leave") }),
   /** Host: remove a player, by player or (during play) by persona. Exactly one must be given. */
-  z.object({ type: z.literal("kick"), playerId: id.optional(), personaId: id.optional() }),
+  z
+    .object({ type: z.literal("kick"), playerId: id.optional(), personaId: id.optional() })
+    .refine((m) => (m.playerId === undefined) !== (m.personaId === undefined)),
   /** Host: change room settings (lobby and setup). */
   z.object({
     type: z.literal("updateSettings"),

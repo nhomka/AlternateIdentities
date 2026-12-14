@@ -33,5 +33,7 @@ describe("parseClientMessage", () => {
     expect(parseClientMessage("not json")).toBeNull();
     expect(parseClientMessage(JSON.stringify({ type: "nope" }))).toBeNull();
     expect(parseClientMessage(JSON.stringify({ type: "kick" }))).toBeNull();
+    expect(parseClientMessage(JSON.stringify({ type: "kick", playerId: "a", personaId: "b" }))).toBeNull();
+    expect(parseClientMessage(JSON.stringify({ type: "kick", personaId: "b" }))).toEqual({ type: "kick", personaId: "b" });
   });
 });
