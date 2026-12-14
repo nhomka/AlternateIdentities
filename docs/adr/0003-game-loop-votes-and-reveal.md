@@ -1,6 +1,6 @@
 # ADR 0003: Game loop, votes, results and the final reveal (Milestone 3)
 
-- **Status:** Proposed (owner answers recorded 2026-12-14; awaiting acceptance)
+- **Status:** Accepted (2026-12-14; owner answers recorded below, PR #4 merged)
 - **Date:** 2026-12-14
 - **Deciders:** project owner (review/approve), Claude (author)
 - **Builds on:** ADR 0001 (RoomCore + Effects, `serialize.ts` as the only path to the wire), ADR 0002 (phases, personas, chat, in-game kick)

@@ -39,13 +39,13 @@ Run from the repo root (pnpm workspaces; Node 22+):
 
 - `packages/shared`: wire protocol (Zod schemas + types), limits, IDs, name validation. Imported by both sides.
 - `apps/server`: Cloudflare Worker (`src/index.ts` routes) + one Durable Object per room (`src/room/RoomServer.ts`, a thin adapter) around **`src/room/core.ts`** (all room rules, pure and unit-tested). `src/room/serialize.ts` is the only place state becomes client data.
-- `apps/web`: React + Vite client. `src/lib/roomStore.ts` (socket + Zustand, incl. chat state), `src/screens/*` (one per phase: `Lobby`, `Setup`, `game/Game`), shared pieces in `src/components/*`, CSS Modules + tokens in `src/styles/tokens.css`.
+- `apps/web`: React + Vite client. `src/lib/roomStore.ts` (socket + Zustand, incl. chat and game-loop state), `src/screens/*` (one per phase: `Lobby`, `Setup`, `game/Game`, which also hosts the vote and the reveal), shared pieces in `src/components/*`, CSS Modules + tokens in `src/styles/tokens.css`.
 - `e2e/`: Playwright tests; each player is a separate browser context (separate device token).
 
 ## Conventions
 
 - New server behavior goes in `RoomCore` and returns `Effects`; the Durable Object just executes them. Test it in `core.test.ts` and extend `core.secrecy.test.ts`.
 - Client → server messages are added to `ClientMessage` in `packages/shared/src/protocol.ts` (Zod). Server → client messages are plain types there.
-- Room phases: `lobby` → `setup` (personas) → `playing`. Presence (`connected`) is lobby-only; never add phase-independent presence or join-order hints.
+- Room phases: `lobby` → `setup` (personas) → `playing` (rounds of `chat` → `voting` → `results`) → `finished` (the reveal). Ballots, scores and the mapping stay server-side until `finished` (`toReveal` refuses earlier); each player's score goes only to their own Host channel. Timers are server deadlines driven by the Durable Object alarm (`core.tick()`). Presence (`connected`) is lobby-only; never add phase-independent presence or join-order hints.
 - Styling: CSS Modules per component; use the tokens (`var(--accent)`, …), not raw colors.
 - After a milestone: run `pnpm check && pnpm typecheck && pnpm test && pnpm e2e`, put screenshots in `docs/screenshots/<milestone>/`, and open a PR (the owner wants a PR per milestone).

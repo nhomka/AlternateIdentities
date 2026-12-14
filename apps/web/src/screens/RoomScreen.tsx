@@ -61,7 +61,9 @@ export function RoomScreen({ code }: { code: string }) {
   }
 
   return (
-    <main className={`${styles.page} ${room?.phase === "playing" && selfId && !ended ? styles.full : ""}`}>
+    <main
+      className={`${styles.page} ${(room?.phase === "playing" || room?.phase === "finished") && selfId && !ended ? styles.full : ""}`}
+    >
       {status === "reconnecting" && !ended && (
         <div className={styles.banner} role="status">
           Connection lost. Reconnecting…

@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, type RoomPhase, type RoomSettings } from "@ai/shared";
+import { type Ballot, DEFAULT_SETTINGS, type GameStage, type RoomPhase, type RoomSettings } from "@ai/shared";
 
 /**
  * Server-side room state. PRIVATE: never send this object (or any part of it)
@@ -7,7 +7,7 @@ import { DEFAULT_SETTINGS, type RoomPhase, type RoomSettings } from "@ai/shared"
  * Chat messages are not part of this record (they're stored row by row; see RoomServer).
  */
 export interface RoomState {
-  version: 2;
+  version: 3;
   code: string;
   createdAt: number;
   lastActivityAt: number;
@@ -23,6 +23,32 @@ export interface RoomState {
   /** Drafts during setup, final personas during play. */
   personas: PersonaRecord[];
   channels: ChannelRecord[];
+  /** The game loop (ADR 0003); set when play begins. */
+  game: GameRecord | null;
+}
+
+export interface GameRecord {
+  round: number;
+  stage: GameStage;
+  /** This round's vote is the final one. */
+  final: boolean;
+  /** Deadlines (server time) for the room's single alarm; null = not scheduled. */
+  roundEndsAt: number | null;
+  voteEndsAt: number | null;
+  nextPromptAt: number | null;
+  /** SECRET until the reveal: this round's ballots, voterPlayerId → ballot. */
+  ballots: Record<string, Ballot>;
+  /** SECRET until the reveal: closed rounds. */
+  history: ClosedRound[];
+  /** Library prompts already sent (random picks avoid repeats). */
+  usedPromptIds: string[];
+}
+
+export interface ClosedRound {
+  round: number;
+  final: boolean;
+  eligibleVoterIds: string[];
+  ballots: Record<string, Ballot>;
 }
 
 export interface PlayerRecord {
@@ -56,15 +82,15 @@ export interface PersonaRecord {
 
 export interface ChannelRecord {
   id: string;
-  kind: "general" | "side";
-  /** Side chats only; sorted for stable comparison. */
+  kind: "general" | "side" | "host";
+  /** Side chats and Host channels; sorted for stable comparison. */
   memberPersonaIds: string[];
   createdAt: number;
 }
 
 export function createRoomState(code: string, creatorTokenHash: string, now: number): RoomState {
   return {
-    version: 2,
+    version: 3,
     code,
     createdAt: now,
     lastActivityAt: now,
@@ -76,17 +102,35 @@ export function createRoomState(code: string, creatorTokenHash: string, now: num
     bannedTokenHashes: [],
     personas: [],
     channels: [],
+    game: null,
   };
 }
 
 /** Upgrades state saved by an older version of the code (e.g. rooms created before M2). */
 export function migrateState(raw: RoomState | (Omit<RoomState, "version"> & { version: number })): RoomState {
-  if (raw.version === 2) return raw as RoomState;
+  if (raw.version === 3) return raw as RoomState;
   const old = raw as Partial<RoomState> & { players: Array<Partial<PlayerRecord>> };
   return {
     ...(old as RoomState),
-    version: 2,
-    settings: old.settings ?? { ...DEFAULT_SETTINGS },
+    version: 3,
+    // v1/v2 rooms: fill in settings added later. A game already in play starts at round 1;
+    // RoomCore creates any missing Host channels on load.
+    settings: { ...DEFAULT_SETTINGS, ...old.settings },
+    game:
+      old.game ??
+      (old.phase === "playing"
+        ? {
+            round: 1,
+            stage: "chat",
+            final: (DEFAULT_SETTINGS.rounds as number) <= 1,
+            roundEndsAt: null,
+            voteEndsAt: null,
+            nextPromptAt: null,
+            ballots: {},
+            history: [],
+            usedPromptIds: [],
+          }
+        : null),
     personas: old.personas ?? [],
     channels: old.channels ?? [],
     players: old.players.map(

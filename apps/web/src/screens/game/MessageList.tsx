@@ -1,4 +1,4 @@
-import type { ChatMessage, PublicPersona } from "@ai/shared";
+import type { ChatMessage, HostTag, PublicPersona } from "@ai/shared";
 import { Fragment, type ReactNode, useLayoutEffect, useRef } from "react";
 import { Avatar } from "../../components/Avatar";
 import type { PendingMessage } from "../../lib/roomStore";
@@ -6,6 +6,15 @@ import styles from "./Game.module.css";
 import { formatTime } from "./model";
 
 const GROUP_GAP_MS = 3 * 60 * 1000;
+
+const HOST_LABEL: Record<HostTag, string> = {
+  prompt: "Prompt",
+  round: "Host",
+  vote: "Vote",
+  results: "Results",
+  removed: "Host",
+  end: "Game over",
+};
 
 interface Props {
   messages: ChatMessage[];
@@ -74,8 +83,8 @@ export function MessageList({
       {messages.map((m, i) => {
         if ("host" in m.sender) {
           return (
-            <div key={m.id} className={styles.hostMessage} data-testid="host-message">
-              <span className={styles.hostLabel}>Host</span>
+            <div key={m.id} className={styles.hostMessage} data-testid="host-message" data-tag={m.tag}>
+              <span className={styles.hostLabel}>{m.tag ? HOST_LABEL[m.tag] : "Host"}</span>
               <p className={styles.hostText}>{m.text}</p>
             </div>
           );

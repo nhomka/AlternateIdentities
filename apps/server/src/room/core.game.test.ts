@@ -143,7 +143,8 @@ describe("playing", () => {
       text: "Eating crumbs",
       sender: { personaId: selfPersonaId(ben) },
     });
-    expect(h.stored).toHaveLength(1);
+    // Stored once (plus the Host's "Round 1 begins").
+    expect(h.stored.filter((m) => !("host" in (m as { sender: object }).sender))).toHaveLength(1);
   });
 
   it("validates messages", () => {
@@ -216,7 +217,7 @@ describe("playing", () => {
     h.disconnect(cai);
     const again = h.connect("cai");
     const snap = of(again, "chat").at(-1);
-    expect(snap?.messages.map((m) => m.text)).toEqual(["hello"]);
+    expect(snap?.messages.filter((m) => "personaId" in m.sender).map((m) => m.text)).toEqual(["hello"]);
   });
 
   it("relays typing to other members only, throttled, and not when the setting is off", () => {

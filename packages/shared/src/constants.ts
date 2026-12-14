@@ -23,6 +23,10 @@ export const LIMITS = {
   /** Rate limit: a burst of this many messages, refilling at one per `messageRefillMs`. */
   messageBurst: 5,
   messageRefillMs: 1000,
+  minRounds: 1,
+  maxRounds: 5,
+  /** Custom prompts typed by the host. */
+  promptMaxLength: 280,
 } as const;
 
 /** Persona card/avatar background colors (the bold flat backgrounds of the profile card). */
@@ -39,9 +43,32 @@ export const PERSONA_COLORS = [
   "#4a4a4a",
 ] as const;
 
+/** Allowed values for the timer settings, in minutes (null = off). */
+export const TIMER_OPTIONS = {
+  roundTimerMinutes: [null, 5, 10, 15, 20],
+  voteTimerMinutes: [null, 1, 2, 3, 5],
+  autoPromptMinutes: [null, 3, 5, 10],
+} as const;
+
 export const DEFAULT_SETTINGS = {
   typingIndicators: true,
   allowKickInGame: true,
+  rounds: 3,
+  /** Post per-persona "identified by k of n" counts after each vote (ADR 0003, Q2). */
+  publicResults: false,
+  roundTimerMinutes: null,
+  voteTimerMinutes: null,
+  autoPromptMinutes: null,
+} as const;
+
+/** Points (ADR 0003 §5). Tune after playtests. */
+export const SCORING = {
+  /** Per correct match in a normal round. */
+  correct: 1,
+  /** Per correct match in the final vote. */
+  finalCorrect: 2,
+  /** Per other player who failed to identify you in the final vote. */
+  stealth: 1,
 } as const;
 
 /** Rooms (and all their data, media included) are deleted this long after the last activity. */
