@@ -166,6 +166,8 @@ export interface GameStatus {
   roundEndsAt: number | null;
   /** Server time when the vote closes (vote timer), or null. */
   voteEndsAt: number | null;
+  /** Results stage: server time when the next round (or, after the final vote, the reveal) starts by itself. */
+  advanceAt: number | null;
   /** While voting: how many have submitted, out of how many can vote. A count only, never who. */
   votedCount: number;
   eligibleCount: number;

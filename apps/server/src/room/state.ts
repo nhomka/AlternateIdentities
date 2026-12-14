@@ -7,7 +7,7 @@ import { type Ballot, DEFAULT_SETTINGS, type GameStage, type RoomPhase, type Roo
  * Chat messages are not part of this record (they're stored row by row; see RoomServer).
  */
 export interface RoomState {
-  version: 3;
+  version: 4;
   code: string;
   createdAt: number;
   lastActivityAt: number;
@@ -36,6 +36,8 @@ export interface GameRecord {
   roundEndsAt: number | null;
   voteEndsAt: number | null;
   nextPromptAt: number | null;
+  /** Results stage: when the game moves on by itself (next round, or the reveal). */
+  advanceAt: number | null;
   /** SECRET until the reveal: this round's ballots, voterPlayerId → ballot. */
   ballots: Record<string, Ballot>;
   /** SECRET until the reveal: closed rounds. */
@@ -90,7 +92,7 @@ export interface ChannelRecord {
 
 export function createRoomState(code: string, creatorTokenHash: string, now: number): RoomState {
   return {
-    version: 3,
+    version: 4,
     code,
     createdAt: now,
     lastActivityAt: now,
@@ -108,11 +110,17 @@ export function createRoomState(code: string, creatorTokenHash: string, now: num
 
 /** Upgrades state saved by an older version of the code (e.g. rooms created before M2). */
 export function migrateState(raw: RoomState | (Omit<RoomState, "version"> & { version: number })): RoomState {
-  if (raw.version === 3) return raw as RoomState;
+  if (raw.version === 4) return raw as RoomState;
+  if (raw.version === 3) {
+    // v3 → v4: the automatic results intermission (ADR 0004). A room already showing
+    // results waits for the host, as it did before.
+    const v3 = raw as unknown as RoomState;
+    return { ...v3, version: 4, game: v3.game ? { ...v3.game, advanceAt: null } : null };
+  }
   const old = raw as Partial<RoomState> & { players: Array<Partial<PlayerRecord>> };
   return {
     ...(old as RoomState),
-    version: 3,
+    version: 4,
     // v1/v2 rooms: fill in settings added later. A game already in play starts at round 1;
     // RoomCore creates any missing Host channels on load.
     settings: { ...DEFAULT_SETTINGS, ...old.settings },
@@ -126,6 +134,7 @@ export function migrateState(raw: RoomState | (Omit<RoomState, "version"> & { ve
             roundEndsAt: null,
             voteEndsAt: null,
             nextPromptAt: null,
+            advanceAt: null,
             ballots: {},
             history: [],
             usedPromptIds: [],

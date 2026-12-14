@@ -1,5 +1,5 @@
 /** The game loop (ADR 0003): rounds, votes, results, timers, prompts and the reveal. */
-import { PROMPTS, SCORING } from "@ai/shared";
+import { FLOW, PROMPTS, SCORING } from "@ai/shared";
 import { describe, expect, it } from "vitest";
 import { type FakeConn, Harness } from "./testkit";
 
@@ -311,6 +311,79 @@ describe("prompts and timers", () => {
     h.clock += 60_000;
     h.apply(h.core.tick());
     expect(status(host)?.stage).toBe("results");
+    // Next: the results intermission (no prompts during it).
+    expect(h.core.nextDeadline()).toBe(h.clock + FLOW.intermissionMs);
+  });
+});
+
+describe("the game moves on by itself (ADR 0004)", () => {
+  const voteAll = (h: Harness, all: FakeConn[]) => {
+    for (const c of all) h.send(c, { type: "submitVote", guesses: ballot(h, c) });
+  };
+
+  it("keeps chat closed through the results intermission, then starts the next round", () => {
+    const { h, all, host, ben, cai } = game();
+    h.send(host, { type: "startVote" });
+    voteAll(h, all);
+    const closedAt = h.clock;
+    expect(status(ben)).toMatchObject({ stage: "results", advanceAt: closedAt + FLOW.intermissionMs });
+
+    h.send(ben, { type: "sendMessage", channelId: generalId(ben), text: "gg", clientMsgId: "a" });
+    expect(last(ben)).toMatchObject({ type: "error", code: "chat_closed" });
+    h.send(ben, { type: "createSideChat", memberPersonaIds: [selfPersonaId(cai)], clientReqId: "r" });
+    expect(last(ben)).toMatchObject({ type: "error", code: "chat_closed" });
+    expect(h.core.canPostImage("ben", generalId(ben))).toBe("chat_closed");
+
+    h.clock = closedAt + FLOW.intermissionMs - 1;
+    h.apply(h.core.tick());
+    expect(status(ben)?.stage).toBe("results");
+    h.clock += 1;
+    h.apply(h.core.tick());
+    expect(status(ben)).toMatchObject({ round: 2, stage: "chat", advanceAt: null });
+    expect(of(ben, "takeover").at(-1)?.takeover).toMatchObject({ kind: "roundStarted", round: 2 });
+    h.send(ben, { type: "sendMessage", channelId: generalId(ben), text: "round two", clientMsgId: "b" });
+    expect(last(ben)).toMatchObject({ type: "message" });
+  });
+
+  it("lets the host skip the intermission, and the old deadline then does nothing", () => {
+    const { h, all, host, ben } = game();
+    h.send(host, { type: "startVote" });
+    voteAll(h, all);
+    h.send(host, { type: "nextRound" });
+    expect(status(ben)).toMatchObject({ round: 2, stage: "chat" });
     expect(h.core.nextDeadline()).toBeNull();
+    h.clock += FLOW.intermissionMs;
+    h.apply(h.core.tick());
+    expect(status(ben)).toMatchObject({ round: 2, stage: "chat" });
+  });
+
+  it("reveals after a short drumroll following the final vote", () => {
+    const { h, all, host, ben } = game({ rounds: 1 });
+    h.send(host, { type: "startVote" });
+    voteAll(h, all);
+    expect(status(ben)).toMatchObject({
+      final: true,
+      stage: "results",
+      advanceAt: h.clock + FLOW.drumrollMs,
+    });
+    expect(messagesIn(ben, generalId(ben)).at(-1)?.text).toBe(
+      "That was the final vote. Revealing who was who in a moment…",
+    );
+    h.clock += FLOW.drumrollMs;
+    h.apply(h.core.tick());
+    expect(lastRoom(ben).room.phase).toBe("finished");
+    expect(of(ben, "reveal")).toHaveLength(1);
+    expect(h.core.nextDeadline()).toBeNull();
+  });
+
+  it("still lets the host reveal straight away", () => {
+    const { h, all, host, ben } = game({ rounds: 1 });
+    h.send(host, { type: "startVote" });
+    voteAll(h, all);
+    h.send(host, { type: "reveal" });
+    expect(lastRoom(ben).room.phase).toBe("finished");
+    h.clock += FLOW.drumrollMs;
+    h.apply(h.core.tick());
+    expect(of(ben, "reveal")).toHaveLength(1);
   });
 });

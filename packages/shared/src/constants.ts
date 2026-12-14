@@ -61,6 +61,14 @@ export const DEFAULT_SETTINGS = {
   autoPromptMinutes: null,
 } as const;
 
+/** Automatic steps after a vote closes (ADR 0004 §4, owner answers Q2/Q3). */
+export const FLOW = {
+  /** Results intermission before the next round starts by itself (chat stays closed). */
+  intermissionMs: 15_000,
+  /** Drumroll after the final vote before the reveal starts by itself. */
+  drumrollMs: 5_000,
+} as const;
+
 /** Points (ADR 0003 §5). Tune after playtests. */
 export const SCORING = {
   /** Per correct match in a normal round. */

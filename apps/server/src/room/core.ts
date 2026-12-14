@@ -17,6 +17,7 @@ import {
   type ClientMessage,
   correctCount,
   type ErrorCode,
+  FLOW,
   type HostTag,
   LIMITS,
   nameKey,
@@ -450,6 +451,7 @@ export class RoomCore {
       roundEndsAt: null,
       voteEndsAt: null,
       nextPromptAt: null,
+      advanceAt: null,
       ballots: {},
       history: [],
       usedPromptIds: [],
@@ -504,8 +506,8 @@ export class RoomCore {
   ): Effects {
     if (this.state.phase !== "playing")
       return this.fail(fx, connId, "wrong_phase", "The game hasn't started.");
-    if (this.state.game?.stage === "voting")
-      return this.fail(fx, connId, "chat_closed", "Chat reopens after the vote.");
+    if (this.state.game && this.state.game.stage !== "chat")
+      return this.fail(fx, connId, "chat_closed", "Chat reopens when the next round starts.");
     const me = this.personaOf(player);
     if (!me || me.removed) return this.fail(fx, connId, "removed", "You can't start chats.");
     const others = [...new Set(otherIds)].filter((id) => id !== me.id);
@@ -584,6 +586,10 @@ export class RoomCore {
       this.openVote(fx);
     } else if (g.stage === "voting" && g.voteEndsAt !== null && now >= g.voteEndsAt) {
       this.closeVote(fx);
+    } else if (g.stage === "results" && g.advanceAt !== null && now >= g.advanceAt) {
+      // The game moves on by itself (ADR 0004 §4), unless the host already skipped ahead.
+      if (g.final) this.doReveal(fx);
+      else this.startNextRound(fx);
     }
     if (g.stage === "chat" && g.nextPromptAt !== null && now >= g.nextPromptAt) {
       this.postPrompt(fx, this.pickPrompt(g).text);
@@ -598,7 +604,9 @@ export class RoomCore {
   nextDeadline(): number | null {
     const g = this.state.game;
     if (!g || this.state.phase !== "playing") return null;
-    const times = [g.roundEndsAt, g.voteEndsAt, g.nextPromptAt].filter((t): t is number => t !== null);
+    const times = [g.roundEndsAt, g.voteEndsAt, g.nextPromptAt, g.advanceAt].filter(
+      (t): t is number => t !== null,
+    );
     return times.length ? Math.min(...times) : null;
   }
 
@@ -691,6 +699,8 @@ export class RoomCore {
     g.ballots = {};
     g.stage = "results";
     g.voteEndsAt = null;
+    // Chat stays closed during a short intermission, then the game moves on by itself.
+    g.advanceAt = this.now() + (g.final ? FLOW.drumrollMs : FLOW.intermissionMs);
     this.touch(fx);
     this.broadcastRoom(fx);
 
@@ -746,18 +756,23 @@ export class RoomCore {
       this.hostPost(
         fx,
         this.generalChannel(),
-        "That was the final vote. The host can now reveal who was who.",
+        "That was the final vote. Revealing who was who in a moment…",
         "results",
       );
     }
   }
 
   private nextRound(fx: Effects, connId: string): void {
-    const g = this.state.game as GameRecord;
-    if (g.final) {
+    if ((this.state.game as GameRecord).final) {
       this.fail(fx, connId, "wrong_stage", "That was the final round: reveal instead.");
       return;
     }
+    this.startNextRound(fx);
+  }
+
+  private startNextRound(fx: Effects): void {
+    const g = this.state.game as GameRecord;
+    g.advanceAt = null;
     g.round += 1;
     g.final = g.round >= this.state.settings.rounds;
     g.stage = "chat";
@@ -782,16 +797,21 @@ export class RoomCore {
   }
 
   private reveal(fx: Effects, connId: string): void {
-    const g = this.state.game as GameRecord;
-    if (!g.final) {
+    if (!(this.state.game as GameRecord).final) {
       this.fail(fx, connId, "wrong_stage", "Play the final round first.");
       return;
     }
+    this.doReveal(fx);
+  }
+
+  private doReveal(fx: Effects): void {
+    const g = this.state.game as GameRecord;
     this.hostPost(fx, this.generalChannel(), "The game is over. Here's who was who!", "end");
     this.state.phase = "finished";
     g.roundEndsAt = null;
     g.voteEndsAt = null;
     g.nextPromptAt = null;
+    g.advanceAt = null;
     this.touch(fx);
     this.broadcastRoom(fx);
     const reveal = toReveal(this.state);
@@ -1034,8 +1054,9 @@ export class RoomCore {
     const channel = this.channelById(channelId);
     if (!channel || !this.canSee(player, channel)) return "unknown_channel";
     if (channel.kind === "host") return "read_only";
-    // Chat is closed in every channel while a vote is open (ADR 0003, owner answer Q3).
-    if (this.state.game?.stage === "voting") return "chat_closed";
+    // Chat is closed in every channel from the vote until the next round starts
+    // (ADR 0003 Q3; ADR 0004 §4: the results intermission keeps it closed too).
+    if (this.state.game && this.state.game.stage !== "chat") return "chat_closed";
     if (this.messages.length >= LIMITS.maxMessagesPerRoom) return "room_limit";
     return null;
   }
