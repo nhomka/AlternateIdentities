@@ -1,6 +1,6 @@
 # ADR 0003: Game loop, votes, results and the final reveal (Milestone 3)
 
-- **Status:** Proposed
+- **Status:** Proposed (owner answers recorded 2026-12-14; awaiting acceptance)
 - **Date:** 2026-12-14
 - **Deciders:** project owner (review/approve), Claude (author)
 - **Builds on:** ADR 0001 (RoomCore + Effects, `serialize.ts` as the only path to the wire), ADR 0002 (phases, personas, chat, in-game kick)
@@ -36,15 +36,15 @@ lobby ─► setup ─► playing ───────────────�
                        last round:  chat ─► voting ─► (host: Reveal) ─► finished
 ```
 
-| Stage     | Chat               | What players do                       | Host powers (flow only)                                         |
-| --------- | ------------------ | ------------------------------------- | --------------------------------------------------------------- |
-| `chat`    | open               | talk, answer prompts                  | send prompt, set/stop round timer, **Start vote**, end the game |
-| `voting`  | open               | fill in and submit their matches      | **Close vote** (or wait for the timer / everyone to submit)     |
-| `results` | open               | read private score and public summary | **Next round**, or **Reveal** after the last round              |
-| finished  | read-only, history | see the reveal and scoreboard         | none (a new game is a new room for M3)                          |
+| Stage     | Chat               | What players do                             | Host powers (flow only)                                     |
+| --------- | ------------------ | ------------------------------------------- | ----------------------------------------------------------- |
+| `chat`    | open               | talk, answer prompts                        | send prompt, **Start vote**, end the game                   |
+| `voting`  | **closed**         | fill in and submit their matches            | **Close vote** (or wait for the timer / everyone to submit) |
+| `results` | open               | read private score (+ public summary if on) | **Next round**, or **Reveal** after the last round          |
+| finished  | read-only, history | see the reveal and scoreboard               | none (a new game is a new room for M3)                      |
 
-- **Number of rounds:** a room setting, default **3** (plan §6.10). The UI shows "Round 2 of 3". The host can end early: "End game" makes the _current/next_ vote the final one.
-- **Chat stays open while voting** (players lobby each other: "vote me as Ben!"). This is a recommendation; see question Q3.
+- **Number of rounds:** a room setting, **1–5, default 3** (plan §6.10). The UI shows "Round 2 of 3". The host can end early: "End game" makes the _current/next_ vote the final one.
+- **Chat is closed while voting** (owner, Q3): no messages, images, side chats or typing in any channel. Voting is meant to be short and based on the longer conversation before it, and last-minute chat invites piling on. Revisit after playtests.
 
 ### 2. The vote
 
@@ -60,21 +60,24 @@ Each **non-removed** player matches **every other non-removed persona** to **one
 
 ### 3. Results after each round
 
-Recommended per plan §6.3: options **(b) + (c)**.
+Proposed per plan §6.3: options **(b) + (c)**.
 
-- **(b) Private:** each player gets a Host DM: "Round 1: you matched **2 of 5** personas correctly." It doesn't say _which_ two. That is the deduction game.
-- **(c) Public**, posted in General by the Host: for each persona, how many players identified it correctly, e.g. "The Landlord: 3 of 5 · Side Table: 0 of 5 · …". Personas in alphabetical order, as everywhere.
+Owner (Q2): what's revealed is a **pre-game setting**, `publicResults`, **off by default**.
+
+- **(b) Private, always:** each player gets a Host DM: "Round 1: you matched **2 of 5** personas correctly." It doesn't say _which_ two. That is the deduction game.
+- **(c) Public, only if `publicResults` is on**, posted in General by the Host: for each persona, how many players identified it correctly, e.g. "The Landlord: 3 of 5 · Side Table: 0 of 5 · …". Personas in alphabetical order, as everywhere.
 
 Host DMs are a new channel kind, `host`: one per player, created at Begin. Its only member is that player's persona, and nobody can post in it. It appears as **Host** at the top of the chat list. It is also where M4's minigame instructions and future nudges go.
 
-Results never include individual guesses, before or after the reveal, unless Q5 says otherwise.
+Results never include individual guesses before the reveal.
 
 ### 4. Final reveal and scoreboard (`finished`)
 
 On **Reveal**, the phase becomes `finished` and the server publishes the mapping. It is the only point where a persona carries `ownerPlayerId` to clients. It shows:
 
-1. **Reveal sequence:** persona cards flip one at a time, each showing the player behind it, how many people guessed it in the final vote, and who those people were (Q5). Every client runs the sequence itself from the same data. Tap to advance; the host can't control it (no inside powers, no waiting).
+1. **Reveal sequence:** persona cards flip one at a time, each showing the player behind it and **who guessed it correctly** in the final vote, by name (owner, Q5: full payoff). Every client runs the sequence itself from the same data. Tap to advance; the host can't control it (no inside powers, no waiting).
 2. **Scoreboard:** players ranked by total points, with a per-round breakdown.
+3. **Vote history:** every player's ballot from every round, browsable by round and by player (owner, Q5: "revisit individual players' votes through each round").
 
 Chat becomes read-only in `finished`. The room still expires 3 days after the last activity.
 
@@ -103,26 +106,28 @@ An event is a server-side action that posts a **Host message** and, optionally, 
 | `roundStarted` | Next round                        | small banner                               |
 
 - **Prompts:** a built-in library of about 50 original prompts, in the house voice (e.g. "Describe your perfect Sunday", "What's in your fridge right now?", "Confess a minor crime"). It lives in `packages/shared/src/prompts.ts`. The host can pick one, shuffle, or write their own.
-- **Auto-prompts:** an optional setting, "send a prompt every N minutes during the chat stage" (off, 3, 5 or 10). The host asked for control over prompt frequency.
+- **Auto-prompts:** an optional setting, "send a prompt every N minutes during the chat stage" (off by default; 3, 5 or 10). The host asked for control over prompt frequency.
 - **Plugin shape for M4:** each event kind is a small handler module on the server (`events/prompt.ts`, …) with one interface: `fire(core, params) → Effects`. The M4 drawing minigame is added as another handler, with no changes to the core loop.
 
 ### 7. Timers (round, vote, auto-prompt)
 
 All timers are **server-side**. The Durable Object has a single alarm, which today is used for room expiry. M3 makes it a tiny scheduler: `state.deadlines` holds `{roundEnd?, voteEnd?, nextPrompt?, expiry}`, the alarm is always set to the earliest, and `RoomCore.tick(now)` returns the effects of whatever is due.
 
-- **Round timer** (optional, set by the host when a round starts: off, 5, 10, 15 or 20 min): when it runs out, the vote starts automatically.
-- **Vote timer** (setting: off, 2, 3 or 5 min): when it runs out, the vote closes.
+Owner (Q6): **separate** timers for the conversation and the vote, both **room settings, off by default**. Timers will probably make the game better (especially votes), so they're built now and tuned after playtests.
+
+- **Round timer** (setting: off, 5, 10, 15 or 20 min): when it runs out, the vote starts automatically.
+- **Vote timer** (setting: off, 1, 2, 3 or 5 min): when it runs out, the vote closes.
 - Clients get **deadlines** (server time) and show a countdown. Deadlines are the same for everyone, so they leak nothing.
 
 ### 8. Secrecy rules for this milestone (enforced and tested)
 
-| Data                                      | Who receives it                                | When            |
-| ----------------------------------------- | ---------------------------------------------- | --------------- |
-| your ballot                               | only you (echo of your own submit)             | while voting    |
-| who has submitted                         | everyone, **as a count only** ("4 of 6 voted") | while voting    |
-| your round score                          | only you (Host DM)                             | results         |
-| per-persona "identified by k of n"        | everyone                                       | results         |
-| mapping, everyone's final guesses, scores | everyone                                       | `finished` only |
+| Data                                         | Who receives it                                | When            |
+| -------------------------------------------- | ---------------------------------------------- | --------------- |
+| your ballot                                  | only you (echo of your own submit)             | while voting    |
+| who has submitted                            | everyone, **as a count only** ("4 of 6 voted") | while voting    |
+| your round score                             | only you (Host DM)                             | results         |
+| per-persona "identified by k of n"           | everyone, only if `publicResults` is on        | results         |
+| mapping, every ballot of every round, scores | everyone                                       | `finished` only |
 
 - The host gets nothing extra: the host's room snapshot stays byte-identical to other players' (the existing test is extended to every stage).
 - Submit order and timing are not exposed. Only a count is broadcast, and it updates as a whole.
@@ -133,31 +138,33 @@ All timers are **server-side**. The Durable Object has a single alarm, which tod
 
 Client → server (Zod):
 
-| Message                                                                  | Who        | Stage                      |
-| ------------------------------------------------------------------------ | ---------- | -------------------------- |
-| `startVote`                                                              | host       | chat                       |
-| `closeVote`                                                              | host       | voting                     |
-| `nextRound`                                                              | host       | results                    |
-| `reveal`                                                                 | host       | results of the final round |
-| `endGame` (makes the next vote the final one)                            | host       | chat                       |
-| `submitVote { guesses: {personaId: playerId}[] }`                        | any player | voting                     |
-| `sendPrompt { promptId? , text? }`                                       | host       | chat                       |
-| `setRoundTimer { minutes \| null }`                                      | host       | chat                       |
-| `updateSettings` gains `rounds`, `voteTimerMinutes`, `autoPromptMinutes` | host       | lobby/setup                |
+| Message                                                                                                        | Who        | Stage                      |
+| -------------------------------------------------------------------------------------------------------------- | ---------- | -------------------------- |
+| `startVote`                                                                                                    | host       | chat                       |
+| `closeVote`                                                                                                    | host       | voting                     |
+| `nextRound`                                                                                                    | host       | results                    |
+| `reveal`                                                                                                       | host       | results of the final round |
+| `endGame` (makes the next vote the final one)                                                                  | host       | chat                       |
+| `submitVote { guesses: {personaId: playerId}[] }`                                                              | any player | voting                     |
+| `sendPrompt { promptId? , text? }`                                                                             | host       | chat                       |
+| `updateSettings` gains `rounds`, `publicResults`, `roundTimerMinutes`, `voteTimerMinutes`, `autoPromptMinutes` | host       | lobby/setup                |
 
-Server → client: `room` gains `game: {round, totalRounds, stage, deadlines, votedCount, eligibleCount, final}`. New messages: `myVote` (your ballot echo), `takeover` (the event card), and `reveal` (mapping, final guesses, scores; `finished` only).
+Server → client: `room` gains `game: {round, totalRounds, stage, deadlines, votedCount, eligibleCount, final}`. New messages: `myVote` (your ballot echo), `takeover` (the event card), and `reveal` (mapping, every round's ballots, scores; `finished` only).
 
 ### 10. UI
 
-- **Host panel:** a "Host" button in the game header opens a drawer with the round status and the one obvious next action (Start vote / Close vote / Next round / Reveal), plus prompt picker, timers, settings and players. Every other player sees the same status line without the buttons.
+- **Host panel:** a "Host" button in the game header opens a drawer with the round status and the one obvious next action (Start vote / Close vote / Next round / Reveal), plus prompt picker and players. Game settings (rounds, results visibility, timers, auto-prompts) are set in the lobby/setup and shown read-only once play begins. Every other player sees the same status line without the buttons.
 - **Vote screen** (reference frames 06–07): a step-through, one persona at a time. Big persona avatar, then a row of real-player photos to pick from, and a progress rail (a horizontal strip on phones). Then a review grid with **Submit**. Editable until the vote closes.
 - **Takeover cards:** full-screen, big condensed type, persona or Host styling, a gentle entrance animation (full polish in M5).
-- **Results:** a takeover with your private score, then the public per-persona summary.
-- **Reveal and scoreboard:** card flips, then a ranked list with a per-round breakdown.
+- **Results:** a takeover with your private score, then the public per-persona summary if it's on.
+- **Voting:** the composer is replaced by "Chat reopens after the vote" in every channel.
+- **Reveal and scoreboard:** card flips, then a ranked list with a per-round breakdown, and a vote-history view (by round, by player).
 
 ### 11. Out of scope for M3
 
-Scripted or fully automatic games, minigames (M4), emoji reactions, showing that side chats exist (plan §6.7 option), a "play again" with the same group, sound, and host handover if the host's device dies (see Q7).
+Scripted or fully automatic games, minigames (M4), emoji reactions, showing that side chats exist (plan §6.7 option), a "play again" with the same group, and sound.
+
+**Deferred but required later (owner, Q7):** what happens if the host's device dies mid-game. For M3 the game waits for the host to reconnect. A later milestone must handle it without leaking presence (e.g. a "pass host" button, or a group vote to reassign the host).
 
 ## Alternatives considered
 
@@ -168,7 +175,7 @@ Scripted or fully automatic games, minigames (M4), emoji reactions, showing that
 
 ## Questions for the owner
 
-Each has a recommendation; answer only where you disagree.
+Answered below (Owner answers). Kept for the record.
 
 - **Q1. Rounds:** default 3, host-settable 1–5, host can end early. → _Rec:_ yes.
 - **Q2. Results after each round:** (b) private "you got k right" + (c) public "each persona identified by k of n". → _Rec:_ yes (plan §6.3).
@@ -177,3 +184,15 @@ Each has a recommendation; answer only where you disagree.
 - **Q5. At the reveal, show _who_ guessed each persona correctly** (names), or only counts? → _Rec:_ names. It's the payoff moment, and the game is over.
 - **Q6. Timers:** optional round timer (auto-starts the vote), vote timer and auto-prompt frequency, all off by default. → _Rec:_ yes; the host button stays the main way to move on.
 - **Q7. If the host's phone dies mid-game,** the game waits for them to reconnect. Auto-transferring host on disconnect would leak presence, so I'd skip it for M3. → _Rec:_ accept for now; revisit with a "pass host" button later.
+
+## Owner answers (2026-12-14)
+
+From the PR comment; the decision sections above are updated to match.
+
+- **Q1.** Default 3 rounds, setting for 1–5.
+- **Q2.** Results visibility is a pre-game setting; **private by default** (public per-persona counts off unless enabled).
+- **Q3.** **No chat during voting.** Voting should be short and based on a longer round of conversation; talking during voting could encourage piling on at the last minute. Revisit after playtests.
+- **Q4.** Scoring as proposed.
+- **Q5.** Full payoff at the reveal: show who guessed whom for each persona; ideally individual players' votes can be revisited for every round.
+- **Q6.** Timers off by default. Separate timers for conversation rounds and voting rounds. Timers will likely improve gameplay (especially voting); tune after playtests.
+- **Q7.** Skip for now, but the host-device-dies case must be handled in a later milestone.
