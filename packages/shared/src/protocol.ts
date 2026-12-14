@@ -12,7 +12,8 @@
  * which is announced to everyone).
  */
 import { z } from "zod";
-import { LIMITS, PERSONA_COLORS } from "./constants";
+import { LIMITS, PERSONA_COLORS, TIMER_OPTIONS } from "./constants";
+import type { Ballot, PlayerScore } from "./scoring";
 
 // ---------- Client → server ----------
 
@@ -21,6 +22,11 @@ const nameField = z
   .min(1)
   .max(LIMITS.nameMaxLength * 4); // sanitized + length-checked on server
 const id = z.string().min(1).max(64);
+const timer = (options: readonly (number | null)[]) =>
+  z
+    .union([z.null(), z.number()])
+    .refine((v) => options.includes(v))
+    .optional();
 const optionalText = (max: number) =>
   z
     .string()
@@ -62,6 +68,11 @@ export const ClientMessage = z.discriminatedUnion("type", [
     type: z.literal("updateSettings"),
     typingIndicators: z.boolean().optional(),
     allowKickInGame: z.boolean().optional(),
+    rounds: z.number().int().min(LIMITS.minRounds).max(LIMITS.maxRounds).optional(),
+    publicResults: z.boolean().optional(),
+    roundTimerMinutes: timer(TIMER_OPTIONS.roundTimerMinutes),
+    voteTimerMinutes: timer(TIMER_OPTIONS.voteTimerMinutes),
+    autoPromptMinutes: timer(TIMER_OPTIONS.autoPromptMinutes),
   }),
   /** Host: lobby → setup. */
   z.object({ type: z.literal("startGame") }),
@@ -91,18 +102,73 @@ export const ClientMessage = z.discriminatedUnion("type", [
     clientReqId: id,
   }),
   z.object({ type: z.literal("typing"), channelId: id }),
+
+  // --- game loop (ADR 0003) ---
+  /** Host: chat → voting. */
+  z.object({ type: z.literal("startVote") }),
+  /** Host: voting → results (also happens on the vote timer, or when everyone has voted). */
+  z.object({ type: z.literal("closeVote") }),
+  /** Host: results → next round's chat. */
+  z.object({ type: z.literal("nextRound") }),
+  /** Host: make the current round the last one. */
+  z.object({ type: z.literal("endGame") }),
+  /** Host: after the final round's results → finished (the mapping is revealed). */
+  z.object({ type: z.literal("reveal") }),
+  /** Host: post a prompt in General: a library prompt, custom text, or (neither) a random one. */
+  z.object({
+    type: z.literal("sendPrompt"),
+    promptId: id.optional(),
+    text: z
+      .string()
+      .max(LIMITS.promptMaxLength * 4)
+      .optional(),
+  }),
+  /** Your matching: personaId → playerId, covering every other persona. Replaces any earlier one. */
+  z.object({
+    type: z.literal("submitVote"),
+    guesses: z.record(id, id).refine((g) => Object.keys(g).length <= LIMITS.maxPlayers),
+  }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
 
 // ---------- Server → client ----------
 
-export type RoomPhase = "lobby" | "setup" | "playing";
+export type RoomPhase = "lobby" | "setup" | "playing" | "finished";
+
+/** Within `playing`, each round goes chat → voting → results (ADR 0003). */
+export type GameStage = "chat" | "voting" | "results";
 
 export interface RoomSettings {
   /** Show "… is typing" for personas. Turn off when everyone plays in the same room. */
   typingIndicators: boolean;
   /** Let the host remove players after the lobby (the pairing is then revealed to everyone). */
   allowKickInGame: boolean;
+  /** Number of rounds (each ends in a vote; the last vote is the final). */
+  rounds: number;
+  /** After each vote, post how many players identified each persona. Off: private scores only. */
+  publicResults: boolean;
+  /** Chat-stage length; when it runs out the vote starts. null = no timer. */
+  roundTimerMinutes: number | null;
+  /** Vote length; when it runs out the vote closes. null = no timer. */
+  voteTimerMinutes: number | null;
+  /** Send a random prompt this often during the chat stage. null = off. */
+  autoPromptMinutes: number | null;
+}
+
+/** The game's progress. Identical for everyone. */
+export interface GameStatus {
+  round: number;
+  totalRounds: number;
+  stage: GameStage;
+  /** Is this round's vote the final one? */
+  final: boolean;
+  /** Server time when the chat stage ends (round timer), or null. */
+  roundEndsAt: number | null;
+  /** Server time when the vote closes (vote timer), or null. */
+  voteEndsAt: number | null;
+  /** While voting: how many have submitted, out of how many can vote. A count only, never who. */
+  votedCount: number;
+  eligibleCount: number;
 }
 
 /** A real player as everyone in the room sees them. */
@@ -153,11 +219,14 @@ export interface PublicRoom {
   players: PublicPlayer[];
   /** Empty until play begins; then all personas, alphabetical by name. */
   personas: PublicPersona[];
+  /** Set from the moment play begins. */
+  game: GameStatus | null;
 }
 
 export interface Channel {
   id: string;
-  kind: "general" | "side";
+  /** `host`: your private, read-only channel with the Host (results, nudges). */
+  kind: "general" | "side" | "host";
   /** Side chats: member persona IDs. General: empty (everyone). */
   memberPersonaIds: string[];
   createdAt: number;
@@ -165,10 +234,15 @@ export interface Channel {
 
 export type MessageSender = { personaId: string } | { host: true };
 
+/** Why the Host posted a message (for styling). */
+export type HostTag = "prompt" | "round" | "vote" | "results" | "removed" | "end";
+
 export interface ChatMessage {
   id: string;
   channelId: string;
   sender: MessageSender;
+  /** Host messages only. */
+  tag?: HostTag;
   kind: "text" | "image";
   text?: string;
   imageUrl?: string;
@@ -199,7 +273,42 @@ export type ErrorCode =
   | "invalid_members"
   | "removed"
   | "invalid_text"
-  | "room_limit";
+  | "room_limit"
+  | "chat_closed"
+  | "read_only"
+  | "wrong_stage"
+  | "invalid_vote"
+  | "invalid_prompt";
+
+/** A full-screen announcement card (ADR 0003 §6). Also kept as a Host message in chat. */
+export type Takeover =
+  | { kind: "prompt"; round: number; text: string }
+  | { kind: "voteOpened"; round: number; final: boolean }
+  | {
+      kind: "results";
+      round: number;
+      final: boolean;
+      /** Your own score for this round: private to you. */
+      correct: number;
+      possible: number;
+      /** Only if the room shows public results. */
+      summary: Array<{ personaId: string; identifiedBy: number; of: number }> | null;
+    }
+  | { kind: "roundStarted"; round: number; totalRounds: number; final: boolean };
+
+/** Everything that becomes public at the end (phase `finished` only). */
+export interface RevealData {
+  /** Every persona (removed ones included) and the player behind it. */
+  mapping: Array<{ personaId: string; playerId: string }>;
+  rounds: Array<{
+    round: number;
+    final: boolean;
+    eligibleVoterIds: string[];
+    ballots: Record<string, Ballot>;
+  }>;
+  /** Players still in the game, best first. */
+  scores: PlayerScore[];
+}
 
 export type ServerMessage =
   /**
@@ -222,6 +331,11 @@ export type ServerMessage =
   | { type: "channel"; channel: Channel; clientReqId?: string }
   /** A persona is typing in a channel you can see (only if the room setting is on). */
   | { type: "typing"; channelId: string; personaId: string }
+  /** Your own ballot for the current round (on submit and on reconnect). Never anyone else's. */
+  | { type: "myVote"; round: number; guesses: Ballot | null }
+  | { type: "takeover"; takeover: Takeover }
+  /** The end of the game: on reveal, and on connect once finished. */
+  | { type: "reveal"; reveal: RevealData }
   | { type: "error"; code: ErrorCode; message: string }
   /** You were removed by the host; the client should leave the room screen. */
   | { type: "kicked" };
