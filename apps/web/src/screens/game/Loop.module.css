@@ -152,14 +152,18 @@
 
 /* ---------- vote ---------- */
 
+/* Full-width scroll area, so the scrollbar sits at the window edge and the wheel works anywhere (#12). */
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .vote,
 .reveal {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
   width: 100%;
   max-width: 980px;
   margin: 0 auto;
@@ -649,6 +653,70 @@
   color: var(--accent-text);
 }
 
+/* ---------- banner (prompts, new rounds) ---------- */
+
+.banner {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-2);
+  margin: var(--space-2) var(--space-5) 0;
+  border-radius: 16px;
+  background: var(--bg-glow);
+  box-shadow: inset 0 0 0 2px var(--label-strong);
+  animation: banner-in 0.25s ease-out;
+}
+
+@keyframes banner-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .banner {
+    animation: none;
+  }
+}
+
+.bannerBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-2) var(--space-4);
+  border: none;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+}
+
+.bannerLabel {
+  color: var(--label);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.bannerText {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.bannerClose {
+  flex: none;
+  width: 40px;
+  border: none;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
 /* ---------- chat-closed notice (replaces the composer) ---------- */
 
 .closed {
@@ -684,6 +752,14 @@
 
   .closed {
     margin: var(--space-2) var(--space-3) var(--space-3);
+  }
+
+  .banner {
+    margin: var(--space-2) var(--space-3) 0;
+  }
+
+  .bannerText {
+    font-size: 17px;
   }
 
   .flipGrid {

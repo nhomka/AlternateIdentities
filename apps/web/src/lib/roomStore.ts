@@ -64,8 +64,13 @@ interface RoomStore {
   // --- game loop ---
   /** Your own ballot for the current round, as the server holds it (null = not voted yet). */
   myVote: { round: number; guesses: Ballot } | null;
-  /** Announcement cards waiting to be shown, oldest first. */
+  /** Announcement cards waiting to be shown, oldest first (vote opened, your results). */
   takeovers: Takeover[];
+  /**
+   * The latest non-blocking announcement (a prompt, or a new round): shown as a
+   * banner that never takes focus (ADR 0004 §5). `id` changes with each one.
+   */
+  banner: { id: number; takeover: Takeover } | null;
   /** Everything revealed at the end (finished games only). */
   reveal: RevealData | null;
 
@@ -89,6 +94,7 @@ interface RoomStore {
   openSideChat(memberPersonaIds: string[]): void;
   setActiveChannel(channelId: string | null): void;
   dismissTakeover(): void;
+  dismissBanner(): void;
 }
 
 let socket: PartySocket | null = null;
@@ -109,6 +115,7 @@ const emptyChat = {
   activeChannelId: null as string | null,
   myVote: null as { round: number; guesses: Ballot } | null,
   takeovers: [] as Takeover[],
+  banner: null as { id: number; takeover: Takeover } | null,
   reveal: null as RevealData | null,
 };
 
@@ -164,6 +171,8 @@ export const useRoom = create<RoomStore>((set, get) => ({
           // A ballot belongs to one round's vote: drop it once that vote is over.
           const vote = get().myVote;
           if (vote && (!g || g.round !== vote.round || g.stage !== "voting")) set({ myVote: null });
+          // Banners (prompts, round starts) belong to the chat stage: drop one once chat closes.
+          if (get().banner && g?.stage !== "chat") set({ banner: null });
           set({
             room: msg.room,
             selfId: msg.selfId,
@@ -243,10 +252,15 @@ export const useRoom = create<RoomStore>((set, get) => ({
           set({ myVote: msg.guesses ? { round: msg.round, guesses: msg.guesses } : null });
           break;
         case "takeover":
-          set((s) => ({ takeovers: [...s.takeovers, msg.takeover] }));
+          if (msg.takeover.kind === "prompt" || msg.takeover.kind === "roundStarted") {
+            const takeover = msg.takeover;
+            set((s) => ({ banner: { id: (s.banner?.id ?? 0) + 1, takeover } }));
+          } else {
+            set((s) => ({ takeovers: [...s.takeovers, msg.takeover] }));
+          }
           break;
         case "reveal":
-          set({ reveal: msg.reveal, takeovers: [] });
+          set({ reveal: msg.reveal, takeovers: [], banner: null });
           break;
         case "kicked":
           end("kicked");
@@ -332,6 +346,10 @@ export const useRoom = create<RoomStore>((set, get) => ({
 
   dismissTakeover() {
     set((s) => ({ takeovers: s.takeovers.slice(1) }));
+  },
+
+  dismissBanner() {
+    set({ banner: null });
   },
 
   setActiveChannel(channelId) {

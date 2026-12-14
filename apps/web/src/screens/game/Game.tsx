@@ -6,6 +6,7 @@ import { Modal } from "../../components/Modal";
 import { PlayerPill } from "../../components/PlayerPill";
 import { ProfileCard } from "../../components/ProfileCard";
 import { useRoom, useSelf } from "../../lib/roomStore";
+import { Banner } from "./Banner";
 import { Composer } from "./Composer";
 import styles from "./Game.module.css";
 import { GameBar } from "./GameBar";
@@ -25,9 +26,9 @@ type Dialog =
   | { kind: "host" }
   | null;
 
-/** Can players post and open side chats right now? (Not while voting, not after the game.) */
+/** Can players post and open side chats right now? Only in a round's chat stage (ADR 0004 §4). */
 function useChatOpen(): boolean {
-  return useRoom((s) => s.room?.phase === "playing" && s.room.game?.stage !== "voting");
+  return useRoom((s) => s.room?.phase === "playing" && s.room.game?.stage === "chat");
 }
 
 /**
@@ -74,6 +75,14 @@ export function Game() {
   return (
     <div className={styles.screen}>
       <GameBar isHost={self.isHost} onHostTools={() => setDialog({ kind: "host" })} />
+      {!finished && (
+        <Banner
+          onOpenGeneral={() => {
+            setPeekKey(null);
+            if (general) setActiveChannel(general.id);
+          }}
+        />
+      )}
       {showVote ? (
         <Vote key={`${room.game?.round}-${myVote ? 1 : 0}`} onViewChat={() => setPeekKey(stageKey)} />
       ) : showReveal ? (
@@ -331,8 +340,12 @@ function ChatPane({ channel, personas, showBack, onBack, onOpenPersona, onReturn
         />
       ) : !chatOpen ? (
         <ClosedNotice
-          text="Chat reopens after the vote."
-          onReturn={onReturn}
+          text={
+            room.game?.stage === "voting"
+              ? "Chat reopens after the vote."
+              : "Chat reopens when the next round starts."
+          }
+          onReturn={room.game?.stage === "voting" ? onReturn : undefined}
           returnLabel="Back to the vote"
         />
       ) : (
