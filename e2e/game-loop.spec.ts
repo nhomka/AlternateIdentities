@@ -98,9 +98,10 @@ test("a full game: prompts, two votes, private results, and the reveal", async (
   await castVote(cai, RIGHT.Cai, true);
   for (const p of pages) await takeCard(p, "results", "Revealing who was who in a moment");
 
-  // The reveal starts by itself after a short drumroll.
+  // The reveal starts by itself after a short drumroll (5 s from the last ballot). The wait is
+  // generous because local Durable Object alarms can fire a few seconds late on slow CI machines.
   for (const p of pages) {
-    await expect(p.getByRole("heading", { name: "Who was who" })).toBeVisible();
+    await expect(p.getByRole("heading", { name: "Who was who" })).toBeVisible({ timeout: 20_000 });
     await expect(p.getByText("Flip every card to see the scores.")).toBeVisible();
   }
   await ben.getByRole("button", { name: "Reveal Moth" }).click();
