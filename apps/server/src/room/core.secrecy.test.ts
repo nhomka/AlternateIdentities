@@ -20,6 +20,7 @@ const PRIVATE_FIELDS = [
   "joinedAt",
   "avatarFile",
   "ownerPlayerId",
+  "picks", // saved picks (ADR 0005): server-only state, never a field on the wire
 ];
 
 /** Walks every object inside a payload. */
@@ -152,11 +153,18 @@ function scriptedGame() {
   vote(seats[1] as Seat, true);
   vote(seats[1] as Seat, false); // changed their mind
   vote(seats[3] as Seat, false);
+  // Eli only saves picks (two right, the rest unpicked), reconnects, and never submits (ADR 0005).
+  const eliSeat = seats[4] as Seat;
+  const eliPicks = Object.fromEntries(Object.entries(ballot(eliSeat, false)).slice(0, 2));
+  submitted.set(eliSeat, [eliPicks]);
+  h.send(eliSeat.conn, { type: "savePicks", guesses: eliPicks });
+  h.disconnect(eliSeat.conn);
+  eliSeat.conn = h.connect("tok-eli-4");
   checkpoint();
   h.send(host, { type: "kick", personaId: removed.personaId });
   kicked = true;
   checkpoint();
-  h.send(host, { type: "closeVote" }); // Eli never voted
+  h.send(host, { type: "closeVote" }); // Eli's saved picks count
   checkpoint();
 
   // Round 2 (final): chat, vote, reveal.
@@ -209,7 +217,7 @@ describe("secrecy", () => {
     const { seats, submitted, h } = scriptedGame();
     const truth = Object.fromEntries(seats.map((o) => [o.personaId, o.playerId]));
     for (const s of seats) {
-      // Every myVote a player gets is a ballot they submitted, or that ballot with the removed player dropped.
+      // Every myVote a player gets is a ballot they submitted or picks they saved, or that with the removed player dropped.
       const own = submitted.get(s) ?? [];
       for (const m of Harness.of(s.conn, "myVote")) {
         if (m.guesses === null) continue;

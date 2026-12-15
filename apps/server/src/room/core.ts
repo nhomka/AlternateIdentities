@@ -24,8 +24,12 @@ import {
   PERSONA_COLORS,
   type PersonaInput,
   PROMPTS,
+  pickLine,
   promptById,
+  RESULT_LINES,
   randomId,
+  resultBand,
+  SAVED_PICKS_NOTE,
   type ServerMessage,
   sanitizeDisplayName,
   sanitizeField,
@@ -106,10 +110,7 @@ export class RoomCore {
       this.sendChatSnapshot(fx, connId, player);
       const g = this.state.game;
       if (this.state.phase === "playing" && g?.stage === "voting") {
-        fx.send.push({
-          connId,
-          msg: { type: "myVote", round: g.round, guesses: g.ballots[player.id] ?? null },
-        });
+        fx.send.push({ connId, msg: this.myVoteMsg(g, player) });
       }
       if (this.state.phase === "finished") {
         fx.send.push({ connId, msg: { type: "reveal", reveal: toReveal(this.state) } });
@@ -186,6 +187,8 @@ export class RoomCore {
         return this.typing(fx, connId, player, msg.channelId);
       case "startVote":
         return this.hostAction(fx, connId, player, ["chat"], () => this.openVote(fx));
+      case "savePicks":
+        return this.savePicks(fx, connId, player, msg.guesses);
       case "closeVote":
         return this.hostAction(fx, connId, player, ["voting"], () => this.closeVote(fx));
       case "nextRound":
@@ -453,6 +456,7 @@ export class RoomCore {
       nextPromptAt: null,
       advanceAt: null,
       ballots: {},
+      picks: {},
       history: [],
       usedPromptIds: [],
     };
@@ -632,6 +636,7 @@ export class RoomCore {
     const g = this.state.game as GameRecord;
     g.stage = "voting";
     g.ballots = {};
+    g.picks = {};
     g.roundEndsAt = null;
     g.nextPromptAt = null;
     const minutes = this.state.settings.voteTimerMinutes;
@@ -641,7 +646,9 @@ export class RoomCore {
     this.hostPost(
       fx,
       this.generalChannel(),
-      `${g.final ? "Final vote" : `Round ${g.round} vote`} is open: match every persona to a player. Chat reopens after the vote.`,
+      g.final
+        ? "Final vote! Lock in who's behind each persona. No turning back now, and it counts double. Chat reopens after the vote."
+        : `Round ${g.round} vote is open: match every persona to a player. Chat reopens after the vote.`,
       "vote",
     );
     this.takeoverAll(fx, { kind: "voteOpened", round: g.round, final: g.final });
@@ -657,27 +664,10 @@ export class RoomCore {
     if (this.state.phase !== "playing" || !g)
       return this.fail(fx, connId, "wrong_phase", "The game isn't in progress.");
     if (g.stage !== "voting") return this.fail(fx, connId, "wrong_stage", "There's no vote open.");
-    const me = this.personaOf(player) as PersonaRecord;
-    // What a complete ballot must cover. Depends only on the voter's own persona, which they know.
-    const personas = this.state.personas.filter((p) => !p.removed && p.id !== me.id);
-    const candidates = new Set(
-      eligiblePlayers(this.state)
-        .filter((p) => p.id !== player.id)
-        .map((p) => p.id),
-    );
-    const keys = Object.keys(guesses);
-    const picks = personas.map((p) => (Object.hasOwn(guesses, p.id) ? guesses[p.id] : undefined));
-    const complete =
-      keys.length === personas.length &&
-      picks.every((pick) => pick !== undefined && candidates.has(pick)) &&
-      new Set(picks).size === picks.length;
-    if (!complete) {
+    const ballot = this.validPicks(player, guesses, true);
+    if (!ballot) {
       return this.fail(fx, connId, "invalid_vote", "Match every other persona to a different player.");
     }
-    const ballot: Ballot = {};
-    personas.forEach((p, i) => {
-      ballot[p.id] = picks[i] as string;
-    });
     g.ballots[player.id] = ballot;
     this.sendMyVote(fx, player);
     this.touch(fx);
@@ -686,17 +676,76 @@ export class RoomCore {
     return fx;
   }
 
+  /**
+   * Picks saved before submitting (ADR 0005). Stored for this voter only: nothing is sent to
+   * anyone, so saving reveals nothing (not even that someone is still deciding).
+   */
+  private savePicks(
+    fx: Effects,
+    connId: string,
+    player: PlayerRecord,
+    guesses: Record<string, string>,
+  ): Effects {
+    const g = this.state.game;
+    if (this.state.phase !== "playing" || !g)
+      return this.fail(fx, connId, "wrong_phase", "The game isn't in progress.");
+    if (g.stage !== "voting") return this.fail(fx, connId, "wrong_stage", "There's no vote open.");
+    const picks = this.validPicks(player, guesses, false);
+    if (!picks) return this.fail(fx, connId, "invalid_vote", "Pick a different player for each persona.");
+    g.picks[player.id] = picks;
+    this.touch(fx);
+    return fx;
+  }
+
+  /**
+   * Checks a voter's picks: only other, active personas; only other, eligible players; nobody
+   * picked twice. With `complete`, every other persona must be covered (a ballot). Returns the
+   * picks in a clean object, or null if invalid. Depends only on the voter's own persona.
+   */
+  private validPicks(
+    player: PlayerRecord,
+    guesses: Record<string, string>,
+    complete: boolean,
+  ): Ballot | null {
+    const me = this.personaOf(player) as PersonaRecord;
+    const personaIds = new Set(
+      this.state.personas.filter((p) => !p.removed && p.id !== me.id).map((p) => p.id),
+    );
+    const candidates = new Set(
+      eligiblePlayers(this.state)
+        .filter((p) => p.id !== player.id)
+        .map((p) => p.id),
+    );
+    const entries = Object.entries(guesses);
+    const valid =
+      entries.every(([pid, pick]) => personaIds.has(pid) && candidates.has(pick)) &&
+      new Set(entries.map(([, pick]) => pick)).size === entries.length &&
+      (!complete || entries.length === personaIds.size);
+    if (!valid) return null;
+    const out: Ballot = {};
+    for (const [pid, pick] of entries) out[pid] = pick;
+    return out;
+  }
+
   private closeVote(fx: Effects): void {
     const g = this.state.game as GameRecord;
     const voters = eligiblePlayers(this.state);
     const voterIds = voters.map((p) => p.id);
+    // A submitted ballot counts; otherwise any saved picks do (ADR 0005).
     const ballots: Record<string, Ballot> = {};
+    const fromSavedPicks = new Set<string>();
     for (const id of voterIds) {
       const b = g.ballots[id];
+      const saved = g.picks[id];
       if (b) ballots[id] = b;
+      else if (saved && Object.keys(saved).length > 0) {
+        ballots[id] = saved;
+        fromSavedPicks.add(id);
+      }
     }
     g.history.push({ round: g.round, final: g.final, eligibleVoterIds: voterIds, ballots });
     g.ballots = {};
+    g.picks = {};
     g.stage = "results";
     g.voteEndsAt = null;
     // Chat stays closed during a short intermission, then the game moves on by itself.
@@ -728,20 +777,22 @@ export class RoomCore {
       const correct = correctCount(ballots[voter.id], truth);
       const persona = this.personaOf(voter);
       const channel = persona ? this.hostChannelOf(persona) : undefined;
-      this.hostPost(
-        fx,
-        channel,
-        ballots[voter.id]
-          ? `${label}: you matched ${correct} of ${possible} personas correctly.`
-          : `${label}: you didn't vote, so no points this round.`,
-        "results",
-      );
+      const voted = ballots[voter.id] !== undefined;
+      const saved = fromSavedPicks.has(voter.id);
+      // The line depends only on this voter's own score, which only they receive.
+      const line = pickLine(RESULT_LINES[resultBand(correct, possible, voted)]);
+      const text = voted
+        ? `${label}: ${saved ? `${SAVED_PICKS_NOTE} ` : ""}${line} You matched ${correct} of ${possible}.`
+        : `${label}: ${line}`;
+      this.hostPost(fx, channel, text, "results");
       this.takeoverPlayer(fx, voter, {
         kind: "results",
         round: g.round,
         final: g.final,
         correct,
         possible,
+        line,
+        fromSavedPicks: saved,
         summary,
       });
     }
@@ -898,6 +949,11 @@ export class RoomCore {
    */
   private dropFromBallots(fx: Effects, g: GameRecord, target: PlayerRecord, persona: PersonaRecord): void {
     delete g.ballots[target.id];
+    delete g.picks[target.id];
+    for (const picks of Object.values(g.picks)) {
+      delete picks[persona.id];
+      for (const [pid, playerId] of Object.entries(picks)) if (playerId === target.id) delete picks[pid];
+    }
     for (const [voterId, ballot] of Object.entries(g.ballots)) {
       delete ballot[persona.id];
       for (const [pid, playerId] of Object.entries(ballot)) if (playerId === target.id) delete ballot[pid];
@@ -910,12 +966,20 @@ export class RoomCore {
     const g = this.state.game as GameRecord;
     for (const [cid, th] of this.conns) {
       if (th === player.tokenHash) {
-        fx.send.push({
-          connId: cid,
-          msg: { type: "myVote", round: g.round, guesses: g.ballots[player.id] ?? null },
-        });
+        fx.send.push({ connId: cid, msg: this.myVoteMsg(g, player) });
       }
     }
+  }
+
+  /** Your submitted ballot, or else your saved picks (ADR 0005). Only ever sent to you. */
+  private myVoteMsg(g: GameRecord, player: PlayerRecord): ServerMessage {
+    const ballot = g.ballots[player.id];
+    return {
+      type: "myVote",
+      round: g.round,
+      guesses: ballot ?? g.picks[player.id] ?? null,
+      submitted: ballot !== undefined,
+    };
   }
 
   private takeoverAll(fx: Effects, takeover: Takeover): void {
