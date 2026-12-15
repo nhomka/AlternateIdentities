@@ -1,4 +1,4 @@
-# ADR 0006: Sock Puppets name and visual identity (Milestone 6)
+# ADR 0006: Whomst name and visual identity (Milestone 6)
 
 - **Status:** Proposed
 - **Date:** 2026-12-15
@@ -12,40 +12,45 @@ The UI was built to _feel_ like the show (`docs/ui-reference.md`), and it ended 
 
 In a brainstorming thread the owner decided:
 
-1. **Working name: Sock Puppets.** A "sock puppet" is internet slang for a fake account run by someone pretending to be someone else, which is the whole game. "Burner" was the favorite, but it is a live, incontestable US trademark for a messaging app (alias phone numbers), so it stays in reserve until the owner has talked to a lawyer. A quick search found no live US mark for SOCK PUPPETS in software or games (two dead filings; an old, dormant iOS app of that name). `playsockpuppets.com` and `sockpuppetsgame.com` were unregistered on 2026-12-15. The repo name and the "Ratfish" codename stay as they are.
+1. **Working name: Whomst.** It's the mock-fancy meme word for "who" (around since 2016), and "who?" is the whole game. Names considered and set aside: Sock Puppets (too niche as slang), Alter Ego (generic, and a TV show with performers behind avatars), Shadow Puppets, Puppeteers, Cover Story (runner-up), Dead Giveaway. "Burner" stays in reserve: it's a live, incontestable US trademark for an alias-number messaging app. The name can still change before a full release.
 2. **Keep the Ember & Teal palette** as the only palette for now. Selectable themes (Plum & Mint, Ink & Marigold, Brass & Lilac) are deferred.
 3. **Display font: Bricolage Grotesque** instead of Oswald.
 4. **Pale, per-persona chat bubbles.**
 5. **Trading-card persona cards.**
 6. **"Pin a friend" vote board** instead of the step-through vote. Placed pins sit level; only the friend you are holding tilts, in the accent color.
-7. **An unraveling reveal** (yarn, not flames).
-8. A **narrator character** that runs the game is liked but needs its own design. Deferred.
+7. A **narrator character** that runs the game is liked. A pompous butler fits Whomst well, but it needs its own design, so it's deferred.
+
+**Background check, 2026-12-15 (not legal advice):** no US registration or filing for WHOMST was found. It's printed on meme merch, which may matter for clothing but less for game software. No app or game named Whomst; the nearest is "Who's Most", a "most likely to" party game. `whomst.com` and `whomst.net` are taken; `playwhomst.com`, `whomstgame.com`, `getwhomst.com`, `whomstapp.com` and `thewhomst.com` were unregistered. The owner will confirm with a lawyer before a public launch.
 
 This milestone changes only the web client. **No protocol, server or scoring changes.** It touches secrecy in one place (card serial numbers, §5).
 
 ## Decision (proposed)
 
-### 1. Name and copy
+### 1. Name and voice
 
-- "Alternate Identities" becomes **Sock Puppets** in the page title, the landing heading, the share text ("Join my Sock Puppets room") and the lobby blurb.
-- In-game words stay the same: players still make a **persona**. The setup heading becomes "Make your sock puppet". That is the one place the brand name doubles as a verb.
-- Tagline on the landing page: "Everyone's wearing a sock. Guess whose hand is inside."
-- `docs/project-plan.md` gets a one-line note: working name Sock Puppets, Burner in reserve.
+- "Alternate Identities" becomes **Whomst** in the page title, the landing heading, the share text ("Join my Whomst room") and the lobby blurb.
+- In-game words stay the same: players still make a **persona**. The setup heading becomes "Create your persona".
+- **Voice: mock-fancy with a wink**, used sparingly in headings, never in instructions or error messages, which stay plain. Samples:
+  - Landing tagline: "Everyone's someone else. But whomst?"
+  - Vote prompt per persona: "Whomst is Side Table?"
+  - Final vote title: "Whomst'd've thought it", with the existing "counts double" note (ADR 0005)
+  - Reveal heading: "And whomst was behind it all…"
+- `docs/project-plan.md` gets a one-line note: working name Whomst, Burner in reserve.
 
 ### 2. Type
 
-- Add `@fontsource/bricolage-grotesque` (OFL-1.1, self-hosted like today's fonts, so there are no third-party font requests). Load weights 600, 700 and 800. Remove `@fontsource/oswald`.
+- Add `@fontsource/bricolage-grotesque` (OFL-1.1, self-hosted like today's fonts, so there are no third-party font requests). Load weights 500, 700 and 800. Remove `@fontsource/oswald`.
 - `--font-display` becomes `"Bricolage Grotesque", system-ui, sans-serif`.
 - **Headings switch to sentence case.** `text-transform: uppercase` goes away on display text (titles, persona names, buttons). Small section labels ("GENERAL CHAT", "PERSONAS") stay as small all-caps Inter. That is generic, and it keeps the hierarchy.
 - Expect slightly wider text than Oswald. Every screen is rechecked at 360 px wide.
 
 ### 3. Logo mark
 
-The landing page's teal-circle-plus-"?" mark goes away. It echoes the show's vote screen.
+The landing page's teal-circle-plus-"?" mark goes away. It echoes the show's vote screen. "whomst" is set in lowercase Bricolage 800, with one of these:
 
-- **Recommended:** a wordmark only, "sock puppets" in lowercase Bricolage 800, with a short dashed **stitch line** under it in the accent color. It's simple and not too cute.
-- **Alternative:** the mockup's sock-puppet mascot, a sock with a ribbed cuff and a button eye. It's friendlier, but the owner worried it reads as too cutesy.
-- The favicon follows whichever is picked (a stitched "sp" monogram, or the sock).
+- **Recommended: the monocle.** The "o" is a teal monocle on a short chain. It carries the mock-fancy voice, and the monocle alone works as the favicon and app icon.
+- **The question mark:** a tilted teal "?" after the word. It's the plainest option.
+- **Escalation:** "who / whom / whomst", growing in size. It's great on the landing page, but too tall to be the everyday mark. It could appear on the landing page whichever mark is chosen.
 
 ### 4. Chat bubbles
 
@@ -57,9 +62,9 @@ The landing page's teal-circle-plus-"?" mark goes away. It echoes the show's vot
 
 `ProfileCard` (the persona viewer and the setup preview) becomes a trading card:
 
-- An outer frame in the **persona's color**, a ribbed **cuff** strip across the top (stripes in two shades of that color), and a dashed **stitched** inner border.
-- Inside: the name, then the avatar on its color, then a 2×2 grid (pronouns, age, job, from), then the bio as italic "flavor text" under a stitched rule. Empty fields are hidden, as today.
-- A small **serial**, e.g. "Sock 03", top right. **Secrecy:** the number is the persona's position in the roster as the client already shows it, which is sorted by name (`serialize.ts`). It is never derived from join order, ids or creation time. It's computed on the client from data the client already has, so it reveals nothing new. A test checks that the serial follows name order, not join order. During setup, before the roster is final, the preview shows "Sock ??".
+- An outer frame in the **persona's color**, with a darker inner panel.
+- Inside: the name, then the avatar on its color, then a 2×2 grid (pronouns, age, job, from), then the bio as italic "flavor text" under a thin rule. Empty fields are hidden, as today.
+- A small **serial**, e.g. "No. 03", top right. **Secrecy:** the number is the persona's position in the roster as the client already shows it, which is sorted by name (`serialize.ts`). It is never derived from join order, ids or creation time. It's computed on the client from data the client already has, so it reveals nothing new. A test checks that the serial follows name order, not join order. During setup, before the roster is final, the preview shows "No. ??".
 - On phones the card is full-width, up to 360 px wide.
 
 ### 6. Vote: pin a friend
@@ -72,24 +77,24 @@ The landing page's teal-circle-plus-"?" mark goes away. It echoes the show's vot
 - The board itself is the review, so the separate Review step goes away. "Lock in my guesses" (Submit) is enabled once every persona has a pin, as today.
 - **Keyboard and screen readers:** tray chips and card slots are real buttons. The held friend is announced ("Holding Jo. Choose a persona."), and Esc lets go.
 - **Phone layout:** the tray sticks to the bottom of the screen, the personas scroll in a two-column grid, and the counter ("2 of 4 pinned") sits in the header.
-- The final vote keeps its copy and "counts double" label (ADR 0005).
 
-### 7. Reveal: unravel
+### 7. Reveal
 
-The flip cards in `Reveal.tsx` keep their behavior (tap one, or "Reveal all"). Only the animation changes. Instead of flipping, the persona card **unravels from the bottom up**: the lower edge turns into a wavy yarn line, a few loose strands dangle for a moment, and the friend's side shows underneath. It's done with CSS `clip-path` steps and a small inline SVG for the strands, with no new libraries. With `prefers-reduced-motion`, it's a plain crossfade.
+The flip cards in `Reveal.tsx` keep their behavior and animation (tap one, or "Reveal all"). They're restyled to match the trading card (§5) and get the new heading (§1). A signature reveal animation (the earlier idea was an unraveling thread; a monocle drop would suit Whomst) is deferred until the look has settled.
 
 ### 8. Not in this milestone
 
 - Themes or palette choice (Plum & Mint etc.). Tokens stay in `tokens.css`, so adding themes later is a small change.
-- The narrator character. Host messages stay as they are, with their "Host" label, until it has its own design.
-- The Burner name and its flame motif.
+- The narrator character (likely a butler). Host messages stay as they are, with their "Host" label, until it has its own design.
+- A new reveal animation (§7).
+- The Burner name.
 
 ### 9. Tests and screenshots
 
 - Unit: the bubble contrast test (§4) and the serial order test (§5).
 - Secrecy: no new message types, so `core.secrecy.test.ts` is unchanged. The PR says so explicitly.
 - e2e: the vote tests move from the step wizard (`vote-step`) to the board: pick by tapping, move a pin, pick a chip back up, submit. The saved-picks timeout test still passes. The reveal tests keep their `flip-card` hooks. One new check: the landing page shows the new name.
-- Screenshots in `docs/screenshots/m6/`: landing, chat (desktop + mobile, showing the tints), persona card, the vote board (desktop + mobile, mid-pick), and the reveal mid-unravel.
+- Screenshots in `docs/screenshots/m6/`: landing, chat (desktop + mobile, showing the tints), persona card, the vote board (desktop + mobile, mid-pick), and the reveal.
 
 ## Alternatives considered
 
@@ -99,9 +104,8 @@ The flip cards in `Reveal.tsx` keep their behavior (tap one, or "Reveal all"). O
 
 ## Open questions for the owner
 
-1. **Logo mark:** the stitched wordmark (recommended) or the sock mascot?
-2. **Setup heading:** "Make your sock puppet" (recommended) or a neutral "Create your persona"?
-3. **Serial on the card:** keep "Sock 03" (recommended) or drop it?
-4. **The Review step:** drop it, since the board is the review (recommended), or keep a final summary before Submit?
+1. **Logo mark:** the monocle (recommended), the question mark, or the escalation?
+2. **Serial on the card:** keep "No. 03" (recommended) or drop it?
+3. **The Review step:** drop it, since the board is the review (recommended), or keep a final summary before Submit?
 
 If the PR merges without comments, the recommended answers apply.
