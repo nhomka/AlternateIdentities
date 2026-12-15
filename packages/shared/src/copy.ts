@@ -39,7 +39,7 @@ export const RESULT_LINES: Record<ResultBand, readonly string[]> = {
 };
 
 /** Prefix when the vote closed before the player submitted and their saved picks counted. */
-export const SAVED_PICKS_NOTE = "Time's up, so we counted the picks you'd made.";
+export const SAVED_PICKS_NOTE = "The vote closed before you submitted, so we counted the picks you'd made.";
 
 /** A random line from a pool. */
 export function pickLine(pool: readonly string[]): string {
