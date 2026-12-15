@@ -2,6 +2,7 @@
 
 > Status: Draft v0.2 · 2026-12-13 (updated with your decisions and the show's UI screenshots)
 > Repo: AlternateIdentities. "Ratfish" is an internal codename only; see the legal notes (kept in the private workspace, not in this repo) before using any name publicly.
+> Working name: **Whomst** (ADR 0006); "Burner" is held in reserve.
 
 ---
 
