@@ -15,6 +15,7 @@ import type {
   ServerMessage,
   Takeover,
 } from "@ai/shared";
+import { randomId } from "@ai/shared";
 import { PartySocket } from "partysocket";
 import { create } from "zustand";
 import { uploadAvatar } from "./api";
@@ -182,6 +183,10 @@ export const useRoom = create<RoomStore>((set, get) => ({
 
     ws.addEventListener("open", () => set({ status: "open" }));
     ws.addEventListener("close", () => {
+      // partysocket reuses one connection id for every reconnect. If the old socket
+      // is still half-open on the server (phone slept, network changed), the new one
+      // would collide with it, so each attempt gets a fresh id.
+      if (socket === ws) ws.updateProperties({ id: randomId() });
       if (socket === ws && !get().ended) set({ status: "reconnecting" });
     });
     ws.addEventListener("message", (event: MessageEvent) => {

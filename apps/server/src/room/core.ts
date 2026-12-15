@@ -52,6 +52,8 @@ export const CLOSE_CODES = {
   roomNotFound: 4004,
   kicked: 4001,
   banned: 4003,
+  /** A newer socket from the same device took over this connection id. */
+  replaced: 4009,
 } as const;
 
 const TYPING_MIN_INTERVAL_MS = 1500;
