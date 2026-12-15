@@ -81,7 +81,7 @@ The landing page's teal-circle-plus-"?" mark goes away. It echoes the show's vot
 
 ### 7. Reveal
 
-The flip cards in `Reveal.tsx` keep their behavior and animation (tap one, or "Reveal all"). They're restyled to match the trading card (§5) and get the new heading (§1). A signature reveal animation (the earlier idea was an unraveling thread; a monocle drop would suit Whomst) is deferred until the look has settled.
+The flip cards in `Reveal.tsx` keep their behavior and animation (tap one, or "Reveal all"). They're restyled to match the trading card (§5) and get the new heading (§1). A signature reveal animation (the earlier idea was an unraveling thread) is deferred until the look has settled.
 
 ### 8. Not in this milestone
 
