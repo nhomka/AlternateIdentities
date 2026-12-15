@@ -1,6 +1,7 @@
 import type { ChatMessage, HostTag, PublicPersona } from "@ai/shared";
 import { Fragment, type ReactNode, useLayoutEffect, useRef } from "react";
 import { Avatar } from "../../components/Avatar";
+import { bubbleStyle } from "../../lib/persona";
 import type { PendingMessage } from "../../lib/roomStore";
 import styles from "./Game.module.css";
 import { formatTime } from "./model";
@@ -54,6 +55,7 @@ export function MessageList({
   const scroller = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const count = messages.length + pending.length;
+  const selfColor = selfPersonaId ? personas.get(selfPersonaId)?.color : undefined;
 
   // Follow new messages only if the reader is already at the bottom.
   useLayoutEffect(() => {
@@ -123,7 +125,7 @@ export function MessageList({
                 )}
               </button>
             )}
-            <div className={styles.bubble}>
+            <div className={styles.bubble} style={bubbleStyle(persona?.color)}>
               {!grouped && (
                 <div className={styles.meta}>
                   {!mine && <span className={styles.sender}>{persona?.name ?? "Unknown"}</span>}
@@ -149,7 +151,7 @@ export function MessageList({
       })}
       {pending.map((p) => (
         <div key={p.clientMsgId} className={`${styles.row} ${styles.mine} ${styles.pending}`}>
-          <div className={styles.bubble}>
+          <div className={styles.bubble} style={bubbleStyle(selfColor)}>
             <p className={styles.text}>{richText(p.text)}</p>
             {p.failed && (
               <div className={styles.failed} role="alert">
