@@ -46,11 +46,12 @@ This milestone changes only the web client. **No protocol, server or scoring cha
 
 ### 3. Logo mark
 
-The landing page's teal-circle-plus-"?" mark goes away. It echoes the show's vote screen. "whomst" is set in lowercase Bricolage 800, with one of these:
+The landing page's teal-circle-plus-"?" mark goes away. It echoes the show's vote screen.
 
-- **Recommended: the monocle.** The "o" is a teal monocle on a short chain. It carries the mock-fancy voice, and the monocle alone works as the favicon and app icon.
-- **The question mark:** a tilted teal "?" after the word. It's the plainest option.
-- **Escalation:** "who / whom / whomst", growing in size. It's great on the landing page, but too tall to be the everyday mark. It could appear on the landing page whichever mark is chosen.
+**Decided: the question mark.** "whomst" is set in lowercase Bricolage 800, followed by a tilted teal "?" (about 12°). The "?" on its own is the favicon and app icon, and it can stand in for any unknown persona.
+
+- **Later option: a condensed escalation**, "who / whom / whomst" growing in size. The owner likes the idea, but the first draft was too crowded. A tighter version (for example, the three words on one line or overlapping) may replace the question mark down the road.
+- **Rejected: the monocle "o".** It didn't read clearly enough as a monocle.
 
 ### 4. Chat bubbles
 
@@ -64,7 +65,7 @@ The landing page's teal-circle-plus-"?" mark goes away. It echoes the show's vot
 
 - An outer frame in the **persona's color**, with a darker inner panel.
 - Inside: the name, then the avatar on its color, then a 2×2 grid (pronouns, age, job, from), then the bio as italic "flavor text" under a thin rule. Empty fields are hidden, as today.
-- A small **serial**, e.g. "No. 03", top right. **Secrecy:** the number is the persona's position in the roster as the client already shows it, which is sorted by name (`serialize.ts`). It is never derived from join order, ids or creation time. It's computed on the client from data the client already has, so it reveals nothing new. A test checks that the serial follows name order, not join order. During setup, before the roster is final, the preview shows "No. ??".
+- A small **serial**, e.g. "No. 03", top right (decided: keep). **Secrecy:** the number is the persona's position in the roster as the client already shows it, which is sorted by name (`serialize.ts`). It is never derived from join order, ids or creation time. It's computed on the client from data the client already has, so it reveals nothing new. A test checks that the serial follows name order, not join order. During setup, before the roster is final, the preview shows "No. ??".
 - On phones the card is full-width, up to 360 px wide.
 
 ### 6. Vote: pin a friend
@@ -74,7 +75,7 @@ The landing page's teal-circle-plus-"?" mark goes away. It echoes the show's vot
 - **A tray of friends** (every player but you) and **a grid of persona cards** (every persona but yours). Each card has a slot.
 - **Pick by tapping:** tap a friend to hold them (the chip lifts, tilts about 2° and turns accent teal), then tap a persona to pin them. Tapping a pinned chip picks it up again. **Dragging** does the same on pointer devices; it's an enhancement, not the only way.
 - **Pinned chips sit level** on the card, with a small pin dot. A friend who is already pinned dims in the tray. Pinning them somewhere else moves them, and the old slot empties.
-- The board itself is the review, so the separate Review step goes away. "Lock in my guesses" (Submit) is enabled once every persona has a pin, as today.
+- **Decided:** the board itself is the review, so the separate Review step goes away. "Lock in my guesses" (Submit) is enabled once every persona has a pin, as today.
 - **Keyboard and screen readers:** tray chips and card slots are real buttons. The held friend is announced ("Holding Jo. Choose a persona."), and Esc lets go.
 - **Phone layout:** the tray sticks to the bottom of the screen, the personas scroll in a two-column grid, and the counter ("2 of 4 pinned") sits in the header.
 
@@ -102,10 +103,8 @@ The flip cards in `Reveal.tsx` keep their behavior and animation (tap one, or "R
 - **Plum & Mint as the default.** The owner likes it, but kept Ember & Teal for broad appeal. It's a candidate theme for later.
 - **Hosting fonts from Google Fonts.** That adds a third-party request on every visit. Fontsource keeps fonts on our own origin, as today.
 
-## Open questions for the owner
+## Owner decisions (2026-12-15)
 
-1. **Logo mark:** the monocle (recommended), the question mark, or the escalation?
-2. **Serial on the card:** keep "No. 03" (recommended) or drop it?
-3. **The Review step:** drop it, since the board is the review (recommended), or keep a final summary before Submit?
-
-If the PR merges without comments, the recommended answers apply.
+1. **Logo mark:** the question mark. A condensed escalation may replace it later; the monocle is rejected.
+2. **Serial on the card:** keep "No. 03".
+3. **The Review step:** drop it.
