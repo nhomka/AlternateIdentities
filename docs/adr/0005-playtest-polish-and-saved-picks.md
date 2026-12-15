@@ -27,6 +27,7 @@ Only one item changes the rules: **#27, picks should count even if the player ne
 **Validation.** Saved picks must refer to real personas (not your own) and real players (not you), with no player picked twice, exactly like a ballot except that it may be incomplete. Anything else is refused with `invalid_vote`.
 
 **Secrecy (CLAUDE.md rules 1 and 2):**
+
 - Saved picks are stored only on the server and are **never broadcast**. Saving sends nothing to anyone else: no count change, no "is deciding" signal, no timing information. The public vote count still counts **submitted** ballots only.
 - They come back **only to their owner**: on reconnect, the existing `myVote` message carries them, marked as not submitted. That way a reload doesn't wipe your picks.
 - After the vote closes they are part of the history like any ballot, and are revealed only at the end (`toReveal`, unchanged). The host sees nothing more than before.
