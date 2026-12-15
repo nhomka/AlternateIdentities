@@ -36,7 +36,7 @@ export function Lobby() {
   async function share() {
     if (navigator.share) {
       try {
-        await navigator.share({ title: "Join my Alternate Identities room", url: link });
+        await navigator.share({ title: "Join my Whomst room", url: link });
         return;
       } catch {
         // cancelled or unsupported: fall back to copying
@@ -137,8 +137,8 @@ export function Lobby() {
         <div className={styles.info}>
           <h1 className={styles.headline}>Waiting for everyone…</h1>
           <p className={styles.dim}>
-            Everyone joins as someone the others will recognize. When the game starts, each player secretly
-            creates an alternate identity, and the guessing begins.
+            This is Whomst. Everyone joins as someone the others will recognize. When the game starts, each
+            player secretly creates a persona, and the guessing begins.
           </p>
         </div>
 

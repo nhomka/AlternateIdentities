@@ -3,9 +3,8 @@
   border-radius: var(--radius-pill);
   cursor: pointer;
   font-family: var(--font-display);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.01em;
   transition:
     background 0.15s,
     transform 0.1s,
