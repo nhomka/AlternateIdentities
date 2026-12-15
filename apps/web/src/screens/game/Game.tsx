@@ -6,6 +6,7 @@ import { askConfirm } from "../../components/ConfirmDialog";
 import { Modal } from "../../components/Modal";
 import { PlayerPill } from "../../components/PlayerPill";
 import { ProfileCard } from "../../components/ProfileCard";
+import { personaSerial } from "../../lib/persona";
 import { useRoom, useSelf } from "../../lib/roomStore";
 import { Banner } from "./Banner";
 import { Composer } from "./Composer";
@@ -429,11 +430,12 @@ function PersonaDialog({ personaId, onClose }: { personaId: string; onClose: () 
   }
 
   return (
-    <Modal title={isMe ? "Your persona" : "Persona"} onClose={onClose} wide>
+    <Modal title={isMe ? "Your persona" : "Persona"} onClose={onClose}>
       <ProfileCard
         persona={persona}
         avatarUrl={persona.avatarUrl}
         seed={persona.id}
+        serial={personaSerial(room.personas, persona.id)}
         badge={
           persona.removed ? (
             <span className={styles.tag}>Removed{revealed ? ` · was ${revealed.name}` : ""}</span>
