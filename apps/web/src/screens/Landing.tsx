@@ -121,7 +121,7 @@ export function Landing() {
             className={styles.codeInput}
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
-            placeholder="CODE"
+            placeholder="Enter room code"
             autoComplete="off"
             autoCapitalize="characters"
             spellCheck={false}

@@ -63,7 +63,8 @@ interface RoomStore {
 
   // --- game loop ---
   /** Your own ballot for the current round, as the server holds it (null = not voted yet). */
-  myVote: { round: number; guesses: Ballot } | null;
+  /** Your ballot, or your saved picks (`submitted: false`) for the current vote (ADR 0005). */
+  myVote: { round: number; guesses: Ballot; submitted: boolean } | null;
   /** Announcement cards waiting to be shown, oldest first (vote opened, your results). */
   takeovers: Takeover[];
   /**
@@ -73,6 +74,8 @@ interface RoomStore {
   banner: { id: number; takeover: Takeover } | null;
   /** Everything revealed at the end (finished games only). */
   reveal: RevealData | null;
+  revealFlipped: string[];
+  flipReveal(personaIds: string[]): void;
 
   connect(code: string): void;
   disconnect(): void;
@@ -102,6 +105,27 @@ let photoAfterJoin: Blob | null = null;
 let sideChatReq: string | null = null;
 const lastTypingSent = new Map<string, number>();
 
+// Which reveal cards you've flipped, remembered per room on this device (a reload keeps them).
+// Only your own viewing progress: persona ids you already know from the reveal, nothing secret.
+const flippedKey = (code: string) => `ai.revealFlipped.${code}`;
+function loadFlipped(code: string | null): string[] {
+  if (!code) return [];
+  try {
+    const raw = JSON.parse(localStorage.getItem(flippedKey(code)) ?? "[]");
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function saveFlipped(code: string | null, ids: string[]): void {
+  if (!code) return;
+  try {
+    localStorage.setItem(flippedKey(code), JSON.stringify(ids));
+  } catch {
+    // Storage full or blocked: flips just won't survive a reload.
+  }
+}
+
 function newId(): string {
   return crypto.randomUUID().replaceAll("-", "");
 }
@@ -113,10 +137,12 @@ const emptyChat = {
   typing: {} as Record<string, Record<string, number>>,
   unread: {} as Record<string, number>,
   activeChannelId: null as string | null,
-  myVote: null as { round: number; guesses: Ballot } | null,
+  myVote: null as { round: number; guesses: Ballot; submitted: boolean } | null,
   takeovers: [] as Takeover[],
   banner: null as { id: number; takeover: Takeover } | null,
   reveal: null as RevealData | null,
+  /** Reveal cards this player has flipped. Kept here so "View chats" and back doesn't reset them. */
+  revealFlipped: [] as string[],
 };
 
 export const useRoom = create<RoomStore>((set, get) => ({
@@ -249,7 +275,9 @@ export const useRoom = create<RoomStore>((set, get) => ({
           }));
           break;
         case "myVote":
-          set({ myVote: msg.guesses ? { round: msg.round, guesses: msg.guesses } : null });
+          set({
+            myVote: msg.guesses ? { round: msg.round, guesses: msg.guesses, submitted: msg.submitted } : null,
+          });
           break;
         case "takeover":
           if (msg.takeover.kind === "prompt" || msg.takeover.kind === "roundStarted") {
@@ -260,7 +288,7 @@ export const useRoom = create<RoomStore>((set, get) => ({
           }
           break;
         case "reveal":
-          set({ reveal: msg.reveal, takeovers: [], banner: null });
+          set({ reveal: msg.reveal, takeovers: [], banner: null, revealFlipped: loadFlipped(get().code) });
           break;
         case "kicked":
           end("kicked");
@@ -350,6 +378,12 @@ export const useRoom = create<RoomStore>((set, get) => ({
 
   dismissBanner() {
     set({ banner: null });
+  },
+
+  flipReveal(personaIds) {
+    const next = [...new Set([...get().revealFlipped, ...personaIds])];
+    set({ revealFlipped: next });
+    saveFlipped(get().code, next);
   },
 
   setActiveChannel(channelId) {

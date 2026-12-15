@@ -42,7 +42,7 @@ async function uploadJpeg(path: string, jpeg: Blob): Promise<string> {
   return (await parse<{ url: string }>(res)).url;
 }
 
-/** Your real photo (lobby). */
+/** Your profile photo (lobby). */
 export function uploadAvatar(code: string, jpeg: Blob): Promise<string> {
   return uploadJpeg(`/api/rooms/${code}/avatar`, jpeg);
 }

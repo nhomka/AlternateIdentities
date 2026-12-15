@@ -1,5 +1,6 @@
 import type { GameStatus } from "@ai/shared";
 import { Button } from "../../components/Button";
+import { askConfirm } from "../../components/ConfirmDialog";
 import { useRoom } from "../../lib/roomStore";
 import styles from "./Loop.module.css";
 import { formatCountdown, useNow } from "./useNow";
@@ -67,20 +68,24 @@ export function NextAction({ game, compact = false }: { game: GameStatus; compac
     );
   }
   if (game.stage === "voting") {
+    // The vote runs by itself (timer, or everyone submitting): ending it early is a quiet option (#28).
     const waiting = game.eligibleCount - game.votedCount;
     return (
       <Button
         size={size}
-        onClick={() => {
+        variant="ghost"
+        onClick={async () => {
           const ok =
             waiting === 0 ||
-            confirm(
-              `${waiting} ${waiting === 1 ? "player hasn't" : "players haven't"} voted yet. Close the vote anyway?`,
-            );
+            (await askConfirm({
+              title: "End the vote early",
+              message: `${waiting} ${waiting === 1 ? "player hasn't" : "players haven't"} submitted yet. End the vote now? Any picks they've made still count.`,
+              confirmLabel: "End vote",
+            }));
           if (ok) send({ type: "closeVote" });
         }}
       >
-        Close the vote
+        End vote early
       </Button>
     );
   }

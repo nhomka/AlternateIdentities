@@ -8,7 +8,8 @@ import styles from "./Loop.module.css";
 /**
  * The ballot: one persona at a time ("who is playing X?"), then a review of
  * all picks. One player per persona. Editable until the vote closes; the
- * server keeps it secret until the reveal.
+ * server keeps it secret until the reveal. Each pick is saved on the server as
+ * you go, so it counts even if time runs out before you submit (ADR 0005).
  */
 export function Vote({ onViewChat }: { onViewChat: () => void }) {
   const room = useRoom((s) => s.room);
@@ -18,7 +19,11 @@ export function Vote({ onViewChat }: { onViewChat: () => void }) {
   const send = useRoom((s) => s.send);
   const [draft, setDraft] = useState<Ballot>(() => ({ ...(myVote?.guesses ?? {}) }));
   const targets = room?.personas.filter((p) => !p.removed && p.id !== selfPersonaId) ?? [];
-  const [step, setStep] = useState(() => (myVote ? targets.length : 0));
+  const [step, setStep] = useState(() => {
+    if (myVote?.submitted) return targets.length;
+    const open = targets.findIndex((t) => !myVote?.guesses[t.id]);
+    return open === -1 ? targets.length : open;
+  });
   const game = room?.game;
   if (!room || !game) return null;
 
@@ -32,7 +37,7 @@ export function Vote({ onViewChat }: { onViewChat: () => void }) {
     if (player && candidates.some((c) => c.id === player)) ballot[t.id] = player;
   }
   const complete = targets.every((t) => ballot[t.id]);
-  const submitted = myVote !== null;
+  const submitted = myVote?.submitted === true;
   const changed = !submitted || targets.some((t) => myVote.guesses[t.id] !== ballot[t.id]);
   const reviewing = step >= targets.length;
   const target = targets[step];
@@ -42,6 +47,13 @@ export function Vote({ onViewChat }: { onViewChat: () => void }) {
     for (const [k, v] of Object.entries(draft)) if (v !== playerId) next[k] = v; // one persona per player
     next[personaId] = playerId;
     setDraft(next);
+    // Save the picks on the server (still-valid ones only): they count if time runs out.
+    const valid: Ballot = {};
+    for (const t of targets) {
+      const p = next[t.id];
+      if (p && candidates.some((c) => c.id === p)) valid[t.id] = p;
+    }
+    send({ type: "savePicks", guesses: valid });
     const nextOpen = targets.findIndex((t, i) => i > step && !next[t.id]);
     const anyOpen = targets.findIndex((t) => !next[t.id]);
     setStep(nextOpen !== -1 ? nextOpen : anyOpen !== -1 ? anyOpen : targets.length);
@@ -148,8 +160,8 @@ export function Vote({ onViewChat }: { onViewChat: () => void }) {
                 {submitted && !changed
                   ? "Your vote is in. You can change it until the vote closes."
                   : complete
-                    ? "Ready when you are."
-                    : "Pick a player for every persona."}
+                    ? "Ready when you are. Your picks are saved and count even if time runs out."
+                    : "Pick a player for every persona. Your picks so far are saved and count if time runs out."}
               </p>
               <Button
                 size="lg"

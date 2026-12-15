@@ -2,6 +2,7 @@ import { type PublicPersona, type PublicPlayer, type RevealData, SCORING } from 
 import { useState } from "react";
 import { Avatar } from "../../components/Avatar";
 import { Button } from "../../components/Button";
+import { askConfirm } from "../../components/ConfirmDialog";
 import { useRoom } from "../../lib/roomStore";
 import { navigate } from "../../lib/router";
 import styles from "./Loop.module.css";
@@ -14,7 +15,9 @@ export function Reveal({ onViewChat }: { onViewChat: () => void }) {
   const room = useRoom((s) => s.room);
   const reveal = useRoom((s) => s.reveal);
   const selfId = useRoom((s) => s.selfId);
-  const [flipped, setFlipped] = useState<Set<string>>(() => new Set());
+  const flippedIds = useRoom((s) => s.revealFlipped);
+  const flipReveal = useRoom((s) => s.flipReveal);
+  const flipped = new Set(flippedIds);
   if (!room || !reveal) return <p className={styles.revealWaiting}>Revealing…</p>;
 
   const players = new Map(room.players.map((p) => [p.id, p]));
@@ -35,7 +38,7 @@ export function Reveal({ onViewChat }: { onViewChat: () => void }) {
           </div>
           <div className={styles.panelRow}>
             {!allFlipped && (
-              <Button variant="secondary" onClick={() => setFlipped(new Set(order.map((p) => p.id)))}>
+              <Button variant="secondary" onClick={() => flipReveal(order.map((p) => p.id))}>
                 Reveal all
               </Button>
             )}
@@ -43,7 +46,22 @@ export function Reveal({ onViewChat }: { onViewChat: () => void }) {
               View chats
             </Button>
             {/* Only navigates: the room stays readable from its link until it expires. */}
-            <Button variant="ghost" onClick={() => navigate("/")}>
+            <Button
+              variant="ghost"
+              onClick={async () => {
+                // Don't let anyone leave without seeing the scores by accident (#33).
+                const ok =
+                  allFlipped ||
+                  (await askConfirm({
+                    title: "Leave the reveal",
+                    message:
+                      "You haven't seen the scores yet, and you won't be able to come back to them. Go home anyway?",
+                    confirmLabel: "Go home",
+                    cancelLabel: "Stay",
+                  }));
+                if (ok) navigate("/");
+              }}
+            >
               Back to home
             </Button>
           </div>
@@ -63,7 +81,7 @@ export function Reveal({ onViewChat }: { onViewChat: () => void }) {
                 <button
                   type="button"
                   className={`${styles.flip} ${isFlipped ? styles.flipped : ""}`}
-                  onClick={() => setFlipped((cur) => new Set(cur).add(p.id))}
+                  onClick={() => flipReveal([p.id])}
                   aria-label={isFlipped ? `${p.name} was ${player?.name}` : `Reveal ${p.name}`}
                   data-testid="flip-card"
                 >

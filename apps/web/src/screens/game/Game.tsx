@@ -2,6 +2,7 @@ import type { Channel, PublicPersona } from "@ai/shared";
 import { useEffect, useMemo, useState } from "react";
 import { Avatar } from "../../components/Avatar";
 import { Button } from "../../components/Button";
+import { askConfirm } from "../../components/ConfirmDialog";
 import { Modal } from "../../components/Modal";
 import { PlayerPill } from "../../components/PlayerPill";
 import { ProfileCard } from "../../components/ProfileCard";
@@ -83,6 +84,16 @@ export function Game() {
           }}
         />
       )}
+      {backToMain && (
+        // While reading chats during the vote or after the reveal, the way back is always on screen,
+        // on the chat list too (#16), not only inside an open chat.
+        <div className={loop.returnBar} data-testid="return-bar">
+          <span>{finished ? "Reading the chats" : "Reading the chats. The vote is still open."}</span>
+          <Button variant="secondary" onClick={backToMain}>
+            {finished ? "Back to the reveal" : "Back to the vote"}
+          </Button>
+        </div>
+      )}
       {showVote ? (
         <Vote key={`${room.game?.round}-${myVote ? 1 : 0}`} onViewChat={() => setPeekKey(stageKey)} />
       ) : showReveal ? (
@@ -108,7 +119,6 @@ export function Game() {
               showBack={!wide}
               onBack={() => setActiveChannel(null)}
               onOpenPersona={(personaId) => setDialog({ kind: "persona", personaId })}
-              onReturn={backToMain}
             />
           )}
         </div>
@@ -261,11 +271,9 @@ interface ChatPaneProps {
   showBack: boolean;
   onBack: () => void;
   onOpenPersona: (id: string) => void;
-  /** Back to the vote or the reveal, when the player stepped out of it to read chats. */
-  onReturn?: () => void;
 }
 
-function ChatPane({ channel, personas, showBack, onBack, onOpenPersona, onReturn }: ChatPaneProps) {
+function ChatPane({ channel, personas, showBack, onBack, onOpenPersona }: ChatPaneProps) {
   const room = useRoom((s) => s.room);
   const selfPersonaId = useRoom((s) => s.selfPersonaId);
   const messages = useRoom((s) => s.messages[channel.id]);
@@ -328,16 +336,9 @@ function ChatPane({ channel, personas, showBack, onBack, onOpenPersona, onReturn
       />
       <TypingLine channelId={channel.id} personas={personas} />
       {channel.kind === "host" ? (
-        <ClosedNotice
-          text="Only the Host posts here. Your score lands here after each vote."
-          onReturn={onReturn}
-        />
+        <ClosedNotice text="Only the Host posts here. Your score lands here after each vote." />
       ) : room.phase === "finished" ? (
-        <ClosedNotice
-          text="The game is over. Chats are read-only."
-          onReturn={onReturn}
-          returnLabel="Back to the reveal"
-        />
+        <ClosedNotice text="The game is over. Chats are read-only." />
       ) : !chatOpen ? (
         <ClosedNotice
           text={
@@ -345,8 +346,6 @@ function ChatPane({ channel, personas, showBack, onBack, onOpenPersona, onReturn
               ? "Chat reopens after the vote."
               : "Chat reopens when the next round starts."
           }
-          onReturn={room.game?.stage === "voting" ? onReturn : undefined}
-          returnLabel="Back to the vote"
         />
       ) : (
         <Composer
@@ -359,23 +358,10 @@ function ChatPane({ channel, personas, showBack, onBack, onOpenPersona, onReturn
   );
 }
 
-function ClosedNotice({
-  text,
-  onReturn,
-  returnLabel = "Back",
-}: {
-  text: string;
-  onReturn: (() => void) | undefined;
-  returnLabel?: string;
-}) {
+function ClosedNotice({ text }: { text: string }) {
   return (
     <div className={loop.closed} data-testid="chat-closed">
       <span>{text}</span>
-      {onReturn && (
-        <Button variant="secondary" onClick={onReturn}>
-          {returnLabel}
-        </Button>
-      )}
     </div>
   );
 }
@@ -428,11 +414,14 @@ function PersonaDialog({ personaId, onClose }: { personaId: string; onClose: () 
   const canRemove =
     self.isHost && room.settings.allowKickInGame && room.phase === "playing" && !isMe && !persona.removed;
 
-  function remove() {
+  async function remove() {
     if (!persona) return;
-    const ok = confirm(
-      `Remove ${persona.name} from the game? Everyone will be told who was playing them, and they can't rejoin.`,
-    );
+    const ok = await askConfirm({
+      title: "Remove persona",
+      message: `Remove ${persona.name} from the game? Everyone will be told who was playing them, and they can't rejoin.`,
+      confirmLabel: "Remove",
+      danger: true,
+    });
     if (ok) {
       send({ type: "kick", personaId: persona.id });
       onClose();
@@ -526,10 +515,13 @@ function PlayersDialog({ onClose }: { onClose: () => void }) {
   if (!room || !self) return null;
   const canRemove = self.isHost && room.settings.allowKickInGame && room.phase === "playing";
 
-  function remove(playerId: string, name: string) {
-    const ok = confirm(
-      `Remove ${name} from the game? Everyone will be told which persona they were playing, and they can't rejoin.`,
-    );
+  async function remove(playerId: string, name: string) {
+    const ok = await askConfirm({
+      title: "Remove player",
+      message: `Remove ${name} from the game? Everyone will be told which persona they were playing, and they can't rejoin.`,
+      confirmLabel: "Remove",
+      danger: true,
+    });
     if (ok) send({ type: "kick", playerId });
   }
 
