@@ -123,6 +123,14 @@ export const ClientMessage = z.discriminatedUnion("type", [
       .max(LIMITS.promptMaxLength * 4)
       .optional(),
   }),
+  /**
+   * Your picks so far (may be incomplete), saved as you make them. If the vote closes before
+   * you submit, these count (ADR 0005). Never shared with anyone else.
+   */
+  z.object({
+    type: z.literal("savePicks"),
+    guesses: z.record(id, id).refine((g) => Object.keys(g).length <= LIMITS.maxPlayers),
+  }),
   /** Your matching: personaId → playerId, covering every other persona. Replaces any earlier one. */
   z.object({
     type: z.literal("submitVote"),
@@ -293,6 +301,10 @@ export type Takeover =
       /** Your own score for this round: private to you. */
       correct: number;
       possible: number;
+      /** A playful line for this score (ADR 0005 §2). Depends only on your own score. */
+      line: string;
+      /** The vote closed before you submitted, so your saved picks were counted. */
+      fromSavedPicks: boolean;
       /** Only if the room shows public results. */
       summary: Array<{ personaId: string; identifiedBy: number; of: number }> | null;
     }
@@ -333,8 +345,11 @@ export type ServerMessage =
   | { type: "channel"; channel: Channel; clientReqId?: string }
   /** A persona is typing in a channel you can see (only if the room setting is on). */
   | { type: "typing"; channelId: string; personaId: string }
-  /** Your own ballot for the current round (on submit and on reconnect). Never anyone else's. */
-  | { type: "myVote"; round: number; guesses: Ballot | null }
+  /**
+   * Your own ballot for the current round (on submit and on reconnect), or your saved picks
+   * if you haven't submitted (`submitted: false`). Never anyone else's.
+   */
+  | { type: "myVote"; round: number; guesses: Ballot | null; submitted: boolean }
   | { type: "takeover"; takeover: Takeover }
   /** The end of the game: on reveal, and on connect once finished. */
   | { type: "reveal"; reveal: RevealData }

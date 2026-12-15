@@ -1,5 +1,5 @@
 /** The game loop (ADR 0003): rounds, votes, results, timers, prompts and the reveal. */
-import { FLOW, PROMPTS, SCORING } from "@ai/shared";
+import { FLOW, PROMPTS, RESULT_LINES, SAVED_PICKS_NOTE, SCORING } from "@ai/shared";
 import { describe, expect, it } from "vitest";
 import { type FakeConn, Harness } from "./testkit";
 
@@ -140,7 +140,7 @@ describe("rounds and votes", () => {
     }
     const caiBefore = cai.inbox.length;
     h.send(ben, { type: "submitVote", guesses: good });
-    expect(of(ben, "myVote").at(-1)).toEqual({ type: "myVote", round: 1, guesses: good });
+    expect(of(ben, "myVote").at(-1)).toEqual({ type: "myVote", round: 1, guesses: good, submitted: true });
     // Others only learn the count.
     expect(cai.inbox.slice(caiBefore).map((m) => m.type)).toEqual(["room"]);
     expect(status(cai)?.votedCount).toBe(1);
@@ -164,9 +164,17 @@ describe("rounds and votes", () => {
     expect(results(host)).toMatchObject({ kind: "results", correct: 3, possible: 3, summary: null });
     expect(results(ben)).toMatchObject({ kind: "results", correct: 0, possible: 3, summary: null });
     // The score is a message in your Host channel, which only you can see.
-    expect(messagesIn(ben, hostChannelId(ben)).at(-1)?.text).toBe(
-      "Round 1: you matched 0 of 3 personas correctly.",
-    );
+    const text = messagesIn(ben, hostChannelId(ben)).at(-1)?.text ?? "";
+    expect(text).toMatch(/^Round 1: .+ You matched 0 of 3\.$/);
+    // A playful line for a zero score, the same one on the card (ADR 0005 §2).
+    const lineOf = (c: FakeConn) => {
+      const t = results(c);
+      return t?.kind === "results" ? t.line : undefined;
+    };
+    const line = lineOf(ben);
+    expect(RESULT_LINES.none).toContain(line);
+    expect(text).toContain(line as string);
+    expect(RESULT_LINES.all).toContain(lineOf(host));
     expect(messagesIn(host, hostChannelId(ben))).toEqual([]);
     // No public summary by default.
     expect(messagesIn(ben, generalId(ben)).some((m) => m.tag === "results")).toBe(false);
@@ -191,9 +199,8 @@ describe("rounds and votes", () => {
       expect(s.identifiedBy).toBe(s.personaId === hostPersona ? 0 : 1);
     }
     expect(messagesIn(dee, generalId(dee)).at(-1)?.text).toMatch(/^Round 1 results\n/);
-    expect(messagesIn(dee, hostChannelId(dee)).at(-1)?.text).toBe(
-      "Round 1: you didn't vote, so no points this round.",
-    );
+    const deeText = messagesIn(dee, hostChannelId(dee)).at(-1)?.text ?? "";
+    expect(RESULT_LINES.noVote.map((l) => `Round 1: ${l}`)).toContain(deeText);
   });
 
   it("plays the set number of rounds, then reveals the mapping and scores", () => {
@@ -385,5 +392,103 @@ describe("the game moves on by itself (ADR 0004)", () => {
     h.clock += FLOW.drumrollMs;
     h.apply(h.core.tick());
     expect(of(ben, "reveal")).toHaveLength(1);
+  });
+});
+
+describe("saved picks count without Submit (ADR 0005)", () => {
+  /** Two of Ben's guesses, both right: an incomplete set. */
+  const twoRight = (h: Harness, ben: FakeConn) =>
+    Object.fromEntries(Object.entries(ballot(h, ben)).slice(0, 2));
+  const results = (c: FakeConn) => {
+    const t = of(c, "takeover").at(-1)?.takeover;
+    return t?.kind === "results" ? t : undefined;
+  };
+
+  it("counts saved picks when the host closes the vote, and says so privately", () => {
+    const { h, host, ben } = game();
+    h.send(host, { type: "startVote" });
+    h.send(ben, { type: "savePicks", guesses: twoRight(h, ben) });
+    h.send(host, { type: "closeVote" });
+    expect(results(ben)).toMatchObject({ correct: 2, possible: 3, fromSavedPicks: true });
+    expect(messagesIn(ben, hostChannelId(ben)).at(-1)?.text).toContain(SAVED_PICKS_NOTE);
+    // Nobody else's result mentions it.
+    expect(results(host)).toMatchObject({ fromSavedPicks: false });
+  });
+
+  it("counts saved picks when the vote timer runs out", () => {
+    const { h, host, ben } = game({ voteTimerMinutes: 1 });
+    h.send(host, { type: "startVote" });
+    h.send(ben, { type: "savePicks", guesses: twoRight(h, ben) });
+    h.clock += 60_000;
+    h.apply(h.core.tick());
+    expect(status(ben)?.stage).toBe("results");
+    expect(results(ben)).toMatchObject({ correct: 2, fromSavedPicks: true });
+  });
+
+  it("uses the submitted ballot over saved picks", () => {
+    const { h, host, ben } = game();
+    h.send(host, { type: "startVote" });
+    h.send(ben, { type: "savePicks", guesses: twoRight(h, ben) });
+    h.send(ben, { type: "submitVote", guesses: ballot(h, ben, true) }); // all wrong
+    h.send(host, { type: "closeVote" });
+    expect(results(ben)).toMatchObject({ correct: 0, fromSavedPicks: false });
+  });
+
+  it("accepts incomplete picks but refuses invalid ones", () => {
+    const { h, host, ben, cai, playerId } = game();
+    h.send(host, { type: "startVote" });
+    const good = ballot(h, ben);
+    const [p1, p2] = Object.keys(good) as [string, string];
+    const bad: Record<string, string>[] = [
+      { [p1]: good[p1] as string, [p2]: good[p1] as string }, // same player twice
+      { [p1]: playerId(ben) }, // yourself
+      { [selfPersonaId(ben)]: playerId(cai) }, // your own persona
+      { nope: playerId(cai) }, // unknown persona
+    ];
+    for (const b of bad) {
+      h.send(ben, { type: "savePicks", guesses: b });
+      expect(last(ben)).toMatchObject({ type: "error", code: "invalid_vote" });
+    }
+    const before = ben.inbox.length;
+    h.send(ben, { type: "savePicks", guesses: {} }); // clearing is fine
+    h.send(ben, { type: "savePicks", guesses: { [p1]: good[p1] as string } });
+    expect(ben.inbox.length).toBe(before); // accepted silently
+  });
+
+  it("is refused outside a vote", () => {
+    const { h, ben } = game();
+    h.send(ben, { type: "savePicks", guesses: {} });
+    expect(last(ben)).toMatchObject({ type: "error", code: "wrong_stage" });
+  });
+
+  it("sends nothing to anyone when saving, and doesn't change the vote count", () => {
+    const { h, host, ben, all } = game();
+    h.send(host, { type: "startVote" });
+    const before = all.map((c) => c.inbox.length);
+    h.send(ben, { type: "savePicks", guesses: twoRight(h, ben) });
+    expect(all.map((c) => c.inbox.length)).toEqual(before);
+    expect(status(host)?.votedCount).toBe(0);
+  });
+
+  it("gives your saved picks back after a reload, to you only, marked not submitted", () => {
+    const { h, host, ben } = game();
+    h.send(host, { type: "startVote" });
+    const picks = twoRight(h, ben);
+    h.send(ben, { type: "savePicks", guesses: picks });
+    h.disconnect(ben);
+    const ben2 = h.connect("ben");
+    expect(of(ben2, "myVote").at(-1)).toEqual({ type: "myVote", round: 1, guesses: picks, submitted: false });
+  });
+
+  it("starts each vote with no saved picks", () => {
+    const { h, host, ben } = game({ rounds: 2 });
+    h.send(host, { type: "startVote" });
+    h.send(ben, { type: "savePicks", guesses: twoRight(h, ben) });
+    h.send(host, { type: "closeVote" });
+    h.send(host, { type: "nextRound" });
+    h.send(host, { type: "startVote" });
+    h.send(host, { type: "closeVote" });
+    expect(results(ben)).toMatchObject({ correct: 0, fromSavedPicks: false });
+    expect(RESULT_LINES.noVote).toContain(results(ben)?.line);
   });
 });

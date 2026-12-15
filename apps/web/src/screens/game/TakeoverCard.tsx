@@ -1,4 +1,4 @@
-import type { PublicPersona, Takeover } from "@ai/shared";
+import { type PublicPersona, SAVED_PICKS_NOTE, type Takeover } from "@ai/shared";
 import { Avatar } from "../../components/Avatar";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
@@ -20,11 +20,12 @@ export function TakeoverCard({ takeover: t, personas, onClose }: Props) {
   switch (t.kind) {
     case "voteOpened":
       kicker = t.final ? "Final vote" : `Round ${t.round}`;
-      title = "Voting is open";
+      title = t.final ? "Final vote!" : "Voting is open";
       body = (
         <p className={styles.cardHint}>
-          Who's behind each persona? Chat is closed until the vote ends.
-          {t.final ? " This vote counts double." : ""}
+          {t.final
+            ? "Lock in who's behind each persona. No turning back now! This vote counts double."
+            : "Who's behind each persona? Chat is closed until the vote ends."}
         </p>
       );
       action = "Vote";
@@ -34,6 +35,10 @@ export function TakeoverCard({ takeover: t, personas, onClose }: Props) {
       title = `You matched ${t.correct} of ${t.possible}`;
       body = (
         <>
+          <p className={styles.cardLine} data-testid="result-line">
+            {t.fromSavedPicks && `${SAVED_PICKS_NOTE} `}
+            {t.line}
+          </p>
           <p className={styles.cardHint}>
             Only you can see your score.
             {t.final ? " Revealing who was who in a moment…" : " The next round starts in a moment."}

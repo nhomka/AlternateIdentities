@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { buildPersona, castVote, openChat, roomWith, takeCard } from "./helpers";
+import { buildPersona, castVote, confirmDialog, openChat, roomWith, takeCard } from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -13,8 +13,8 @@ const WRONG_CAI = { Moth: "Ben", "The Landlord": "Hana" };
 
 async function begin(pages: Page[]): Promise<void> {
   const [host] = pages as [Page];
-  host.once("dialog", (d) => d.accept());
   await host.getByRole("button", { name: "Start game" }).click();
+  await confirmDialog(host, "Start game");
   const names = ["Moth", "The Landlord", "Grandma"];
   for (const [i, page] of pages.entries()) {
     await expect(page.getByRole("heading", { name: "Create your alternate identity" })).toBeVisible();
@@ -57,6 +57,8 @@ test("a full game: prompts, two votes, private results, and the reveal", async (
   await host.getByRole("button", { name: "Start the vote" }).click();
   for (const p of pages) await takeCard(p, "voteOpened", "Voting is open");
   await ben.getByRole("button", { name: "View chats" }).click();
+  // The way back is on screen even before opening a chat (on phones the chat list shows first, #16).
+  await expect(ben.getByTestId("return-bar")).toBeVisible();
   await openChat(ben, "General chat");
   await expect(ben.getByTestId("chat-closed")).toContainText("Chat reopens after the vote.");
   await ben.getByRole("button", { name: "Back to the vote" }).click();
@@ -69,18 +71,30 @@ test("a full game: prompts, two votes, private results, and the reveal", async (
     .getByRole("button", { name: /^Grandma/ })
     .click();
   await castVote(ben, { Grandma: "Hana", Moth: "Cai" });
-  await castVote(cai, WRONG_CAI);
+  // Cai makes one (wrong) pick and never submits: it's saved on the server and still counts (ADR 0005).
+  const step = cai.getByTestId("vote-step");
+  const first = (await step.getByRole("heading").textContent()) as keyof typeof WRONG_CAI;
+  await step.getByTestId("candidate").filter({ hasText: WRONG_CAI[first] }).click();
+  await step.getByRole("heading", { name: first, exact: true }).waitFor({ state: "detached" });
+  await cai.waitForTimeout(500); // the save has no visible echo; give it a moment before reloading
+  await cai.reload();
+  // After a reload the pick is still there (the persona's rail button names the pick).
+  await expect(
+    cai.getByRole("button", { name: new RegExp(`^${first}: ${WRONG_CAI[first]}$`) }),
+  ).toBeVisible();
+  await castVote(host, RIGHT.Hana);
   await expect(host.getByTestId("vote-count")).toHaveText("2 of 3 voted");
-  await castVote(host, RIGHT.Hana, true); // the last ballot closes the vote
+  // The host ends it early (a quiet button now, #28); unsubmitted picks count.
+  await host.getByRole("button", { name: "End vote early" }).click();
+  await confirmDialog(host, "End vote");
+  await expect(cai.getByTestId("result-line")).toContainText("we counted the picks you'd made");
 
   // Everyone sees only their own score.
   await takeCard(ben, "results", "You matched 0 of 2");
   await takeCard(cai, "results", "You matched 0 of 2");
   await takeCard(host, "results", "You matched 2 of 2");
   await openChat(cai, "Host");
-  await expect(cai.getByTestId("host-message").last()).toContainText(
-    "Round 1: you matched 0 of 2 personas correctly.",
-  );
+  await expect(cai.getByTestId("host-message").last()).toContainText("You matched 0 of 2.");
   await expect(cai.getByTestId("chat-closed")).toContainText("Only the Host posts here");
   // Chat stays closed during the short results intermission.
   await openChat(cai, "General chat");
@@ -129,7 +143,14 @@ test("a full game: prompts, two votes, private results, and the reveal", async (
   await ben.reload();
   await expect(ben.getByRole("heading", { name: "Who was who" })).toBeVisible();
 
-  // And there's a way out.
+  // And there's a way out. Leaving before seeing the scores asks first (#33); Cai hasn't flipped the cards.
+  await cai.getByRole("button", { name: "Back to home" }).click();
+  await cai.getByTestId("confirm-dialog").getByRole("button", { name: "Stay" }).click();
+  await expect(cai.getByRole("heading", { name: "Who was who" })).toBeVisible();
+  await cai.getByRole("button", { name: "Back to home" }).click();
+  await confirmDialog(cai, "Go home");
+  await expect(cai.getByRole("button", { name: "Create a room" })).toBeVisible();
+  // Ben has seen everything, so no question.
   await ben.getByRole("button", { name: "Back to home" }).click();
   await expect(ben.getByRole("button", { name: "Create a room" })).toBeVisible();
 });

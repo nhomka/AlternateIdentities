@@ -99,8 +99,8 @@ export function ProfileForm({ mode, onDone, onCancel }: Props) {
         <p className={styles.eyebrow}>{mode === "join" ? `Room ${code}` : "Your profile"}</p>
         <h1 className={styles.title}>{mode === "join" ? "Who are you, really?" : "Edit your profile"}</h1>
         <p className={styles.sub}>
-          Your <strong>real</strong> name and photo, so everyone knows who's playing. You'll create your
-          secret identity once the game starts.
+          Your name and photo, or anything the others will recognize you by. You'll create your secret
+          identity once the game starts.
         </p>
       </div>
 
@@ -111,7 +111,14 @@ export function ProfileForm({ mode, onDone, onCancel }: Props) {
           onClick={() => fileInput.current?.click()}
           aria-label={previewUrl ? "Change photo" : "Add a photo"}
         >
-          <Avatar name={name || "?"} url={previewUrl} seed={self?.id ?? name} size={128} />
+          {/* Before you've joined there's no id to color by: stay neutral rather than recoloring per keystroke (#18). */}
+          <Avatar
+            name={name || "?"}
+            url={previewUrl}
+            seed={self?.id ?? ""}
+            color={self ? undefined : "var(--surface-2)"}
+            size={128}
+          />
           <span className={styles.photoHint}>{previewUrl ? "Change" : "Add photo"}</span>
         </button>
         {previewUrl && (

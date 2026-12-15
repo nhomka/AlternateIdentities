@@ -1,6 +1,7 @@
 import { LIMITS, PERSONA_COLORS, type PersonaFields } from "@ai/shared";
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from "react";
 import { Button } from "../components/Button";
+import { askConfirm } from "../components/ConfirmDialog";
 import { HostSettings } from "../components/HostSettings";
 import { PlayerPill } from "../components/PlayerPill";
 import { ProfileCard } from "../components/ProfileCard";
@@ -118,10 +119,14 @@ export function Setup() {
     send({ type: "savePersona", persona: form, clearAvatar: true });
   }
 
-  function kick(playerId: string, name: string) {
-    if (confirm(`Remove ${name} from the room? They won't be able to rejoin.`)) {
-      send({ type: "kick", playerId });
-    }
+  async function kick(playerId: string, name: string) {
+    const ok = await askConfirm({
+      title: "Remove player",
+      message: `Remove ${name} from the room? They won't be able to rejoin.`,
+      confirmLabel: "Remove",
+      danger: true,
+    });
+    if (ok) send({ type: "kick", playerId });
   }
 
   return (

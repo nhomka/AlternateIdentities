@@ -1,6 +1,7 @@
 import { LIMITS, PROMPTS, type Prompt } from "@ai/shared";
 import { useState } from "react";
 import { Button } from "../../components/Button";
+import { askConfirm } from "../../components/ConfirmDialog";
 import { Modal } from "../../components/Modal";
 import { useRoom } from "../../lib/roomStore";
 import { NextAction } from "./GameBar";
@@ -90,8 +91,13 @@ export function HostPanel({ onClose }: { onClose: () => void }) {
           </p>
           <Button
             variant="danger"
-            onClick={() => {
-              if (confirm("Make this the final round?")) send({ type: "endGame" });
+            onClick={async () => {
+              const ok = await askConfirm({
+                title: "Final round",
+                message: "Make this the final round? The next vote will be the last one.",
+                confirmLabel: "Make it final",
+              });
+              if (ok) send({ type: "endGame" });
             }}
           >
             Make this the final round

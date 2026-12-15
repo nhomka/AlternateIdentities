@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { CREATE_CODE, createRoom, joinAs, makeJpeg, newPlayer } from "./helpers";
+import { CREATE_CODE, confirmDialog, createRoom, joinAs, makeJpeg, newPlayer } from "./helpers";
 
 test("host creates a room and friends join by code and by link", async ({ browser }) => {
   const host = await newPlayer(browser);
@@ -58,8 +58,8 @@ test("the host can remove a player, who can't rejoin", async ({ browser }) => {
   await gus.goto(`/r/${code}`);
   await joinAs(gus, "Gus");
 
-  host.once("dialog", (d) => d.accept());
   await host.getByRole("button", { name: "Remove Gus" }).click();
+  await confirmDialog(host, "Remove");
   await expect(gus.getByRole("heading", { name: "You were removed" })).toBeVisible();
   await expect(host.getByTestId("player-pill")).toHaveCount(1);
 

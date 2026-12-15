@@ -1,4 +1,4 @@
-import type { Browser, Page } from "@playwright/test";
+import { type Browser, expect, type Page } from "@playwright/test";
 
 /** Each player gets their own browser context = their own device token. */
 export async function newPlayer(browser: Browser, opts: { mobile?: boolean } = {}): Promise<Page> {
@@ -144,4 +144,11 @@ export async function castVote(page: Page, picks: Record<string, string>, last =
   await page.getByRole("button", { name: /Submit vote|Update vote/ }).click();
   if (last) await page.getByTestId("vote-review").waitFor({ state: "detached" });
   else await page.getByTestId("vote-status").getByText("Your vote is in").waitFor();
+}
+
+/** Answers the in-app confirmation dialog (#17) by clicking its confirm button. */
+export async function confirmDialog(page: Page, label: string): Promise<void> {
+  const dialog = page.getByTestId("confirm-dialog");
+  await dialog.getByRole("button", { name: label, exact: true }).click();
+  await expect(dialog).toBeHidden();
 }

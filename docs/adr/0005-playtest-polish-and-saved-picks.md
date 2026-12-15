@@ -1,6 +1,6 @@
 # ADR 0005: Playtest polish and picks that count without Submit (Milestone 5)
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-15; PR #34 merged without comments, so the recommended answers below apply)
 - **Date:** 2026-12-15
 - **Deciders:** project owner (review/approve), Claude (author)
 - **Builds on:** ADR 0003 (votes, scoring, secrecy of ballots), ADR 0004 (auto-advance, banners)
@@ -75,3 +75,14 @@ Only one item changes the rules: **#27, picks should count even if the player ne
 2. **Incomplete picks:** count the picks made (recommended), or count only if the player picked for every persona?
 3. **Reveal history:** in the "Every vote" table, mark ballots that came from saved picks (e.g. a small "not submitted" note)? Recommended: **no**. It's noise, and the player already got told privately.
 4. **Fun results lines:** OK for them to be gently teasing on low scores (e.g. "Zero for two. Bold strategy.")? I'll write about 4 lines per band for you to edit in the PR.
+
+## Owner answers (2026-12-15, PR #34)
+
+PR #34 was merged with no comments, so the recommendations stand:
+
+1. **Host closes the vote:** saved picks count then too, the same as on the timer.
+2. **Incomplete picks:** each pick made counts.
+3. **Reveal history:** no marker for ballots that came from saved picks.
+4. **Fun results lines:** gentle teasing is fine; the pools are in `packages/shared/src/copy.ts` for the owner to edit.
+
+Implementation note: the private result says "The vote closed before you submitted, so we counted the picks you'd made." rather than "Time's up", because the host can also end the vote.

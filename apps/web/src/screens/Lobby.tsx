@@ -1,6 +1,7 @@
 import { LIMITS } from "@ai/shared";
 import { useState } from "react";
 import { Button } from "../components/Button";
+import { askConfirm } from "../components/ConfirmDialog";
 import { HostSettings } from "../components/HostSettings";
 import { PlayerPill } from "../components/PlayerPill";
 import { useRoom, useSelf } from "../lib/roomStore";
@@ -46,21 +47,35 @@ export function Lobby() {
     setTimeout(() => setCopied(false), 2000);
   }
 
-  function leave() {
-    if (!confirm("Leave this room? You'll need the code to come back.")) return;
+  async function leave() {
+    const ok = await askConfirm({
+      title: "Leave room",
+      message: "Leave this room? You'll need the code to come back.",
+      confirmLabel: "Leave",
+    });
+    if (!ok) return;
     send({ type: "leave" });
     markLeft();
     navigate("/");
   }
 
-  function startGame() {
-    if (confirm("Start the game? New players won't be able to join.")) send({ type: "startGame" });
+  async function startGame() {
+    const ok = await askConfirm({
+      title: "Start the game",
+      message: "Start the game? New players won't be able to join.",
+      confirmLabel: "Start game",
+    });
+    if (ok) send({ type: "startGame" });
   }
 
-  function kick(playerId: string, name: string) {
-    if (confirm(`Remove ${name} from the room? They won't be able to rejoin.`)) {
-      send({ type: "kick", playerId });
-    }
+  async function kick(playerId: string, name: string) {
+    const ok = await askConfirm({
+      title: "Remove player",
+      message: `Remove ${name} from the room? They won't be able to rejoin.`,
+      confirmLabel: "Remove",
+      danger: true,
+    });
+    if (ok) send({ type: "kick", playerId });
   }
 
   return (
@@ -122,8 +137,8 @@ export function Lobby() {
         <div className={styles.info}>
           <h1 className={styles.headline}>Waiting for everyone…</h1>
           <p className={styles.dim}>
-            Everyone joins with their real name and photo. When the game starts, each player secretly creates
-            an alternate identity, and the guessing begins.
+            Everyone joins as someone the others will recognize. When the game starts, each player secretly
+            creates an alternate identity, and the guessing begins.
           </p>
         </div>
 

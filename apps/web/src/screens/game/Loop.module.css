@@ -436,6 +436,13 @@
   color: var(--text-dim);
 }
 
+.cardLine {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+
 .cardActions {
   display: flex;
   justify-content: center;
@@ -767,6 +774,13 @@
     gap: var(--space-2);
   }
 
+  /* An odd card out sits centered on its own row instead of leaving a gap (#32). */
+  .flipGrid > li:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: calc((100% - var(--space-2)) / 2);
+  }
+
   .flip {
     height: 220px;
   }
@@ -778,5 +792,24 @@
 
   .flipName {
     font-size: 20px;
+  }
+}
+
+/* "Back to the vote / reveal" while reading chats (#16): always visible, list or chat. */
+.returnBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-5);
+  border-bottom: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--text-dim);
+}
+
+@media (max-width: 560px) {
+  .returnBar {
+    padding: var(--space-2) var(--space-3);
   }
 }

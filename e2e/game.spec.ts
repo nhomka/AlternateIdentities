@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
   buildPersona,
+  confirmDialog,
   dismissCards,
   makeJpeg,
   openChat,
@@ -16,8 +17,8 @@ test.describe.configure({ timeout: 90_000 });
 /** Starts the game: host starts setup, everyone builds a persona, host begins. */
 async function startGame(pages: Page[], personas: string[]): Promise<void> {
   const [host] = pages as [Page];
-  host.once("dialog", (d) => d.accept());
   await host.getByRole("button", { name: "Start game" }).click();
+  await confirmDialog(host, "Start game");
   for (const [i, page] of pages.entries()) {
     await expect(page.getByRole("heading", { name: "Create your alternate identity" })).toBeVisible();
     await buildPersona(page, { name: personas[i] as string, profession: "Side table" });
@@ -31,8 +32,8 @@ test("setup: drafts stay private, and the host begins once everyone is ready", a
   const [host, ben, cai] = pages as [Page, Page, Page];
 
   await expect(ben.getByRole("button", { name: "Start game" })).toHaveCount(0);
-  host.once("dialog", (d) => d.accept());
   await host.getByRole("button", { name: "Start game" }).click();
+  await confirmDialog(host, "Start game");
   await expect(ben.getByRole("heading", { name: "Create your alternate identity" })).toBeVisible();
 
   // The live preview shows your own draft; others only see a ready tick.
@@ -119,8 +120,8 @@ test("the host can remove a persona mid-game, which reveals who it was", async (
 
   await expect(ben.getByRole("button", { name: "Remove from game" })).toHaveCount(0);
   await openPersona(host, "The Landlord");
-  host.once("dialog", (d) => d.accept());
   await host.getByRole("button", { name: "Remove from game" }).click();
+  await confirmDialog(host, "Remove");
 
   await expect(ben.getByRole("heading", { name: "You were removed" })).toBeVisible();
   await openChat(cai, "General chat");
