@@ -1,15 +1,20 @@
-import type { Ballot, PublicPersona } from "@ai/shared";
-import { useState } from "react";
+import type { Ballot, PublicPersona, PublicPlayer } from "@ai/shared";
+import { type CSSProperties, type DragEvent, type KeyboardEvent, useState } from "react";
 import { Avatar } from "../../components/Avatar";
 import { Button } from "../../components/Button";
+import { formatSerial, personaSerial } from "../../lib/persona";
 import { useRoom } from "../../lib/roomStore";
-import styles from "./Loop.module.css";
+import styles from "./Vote.module.css";
+
+/** The dataTransfer type for dragging a friend's chip (its value is the player id). */
+const DRAG_TYPE = "application/x-whomst-friend";
 
 /**
- * The ballot: one persona at a time ("who is playing X?"), then a review of
- * all picks. One player per persona. Editable until the vote closes; the
- * server keeps it secret until the reveal. Each pick is saved on the server as
- * you go, so it counts even if time runs out before you submit (ADR 0005).
+ * The ballot as one board (ADR 0006 §6): a tray of friends and a grid of personas. Hold a friend
+ * (tap their chip, or drag it), then pin them on a persona. One persona per friend: pinning someone
+ * elsewhere moves them. The board is its own review; "Lock in my guesses" submits once every persona
+ * has a pin. Each change is saved on the server as you go, so it counts even if time runs out before
+ * you submit (ADR 0005). Editable until the vote closes; the server keeps it secret until the reveal.
  */
 export function Vote({ onViewChat }: { onViewChat: () => void }) {
   const room = useRoom((s) => s.room);
@@ -18,179 +23,253 @@ export function Vote({ onViewChat }: { onViewChat: () => void }) {
   const myVote = useRoom((s) => s.myVote);
   const send = useRoom((s) => s.send);
   const [draft, setDraft] = useState<Ballot>(() => ({ ...(myVote?.guesses ?? {}) }));
-  const targets = room?.personas.filter((p) => !p.removed && p.id !== selfPersonaId) ?? [];
-  const [step, setStep] = useState(() => {
-    if (myVote?.submitted) return targets.length;
-    const open = targets.findIndex((t) => !myVote?.guesses[t.id]);
-    return open === -1 ? targets.length : open;
-  });
+  /** The friend you're holding, about to be pinned. */
+  const [held, setHeld] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
   const game = room?.game;
   if (!room || !game) return null;
 
-  const candidates = room.players.filter((p) => !p.removed && p.id !== selfId);
-  const playerById = new Map(room.players.map((p) => [p.id, p]));
-  const personaByPlayer = new Map(Object.entries(draft).map(([persona, player]) => [player, persona]));
+  const targets = room.personas.filter((p) => !p.removed && p.id !== selfPersonaId);
+  const friends = room.players.filter((p) => !p.removed && p.id !== selfId);
+  const friendById = new Map(friends.map((p) => [p.id, p]));
   // Only picks that are still valid (someone may have been removed since).
   const ballot: Ballot = {};
   for (const t of targets) {
     const player = draft[t.id];
-    if (player && candidates.some((c) => c.id === player)) ballot[t.id] = player;
+    if (player && friendById.has(player)) ballot[t.id] = player;
   }
+  const pinnedOn = new Map(Object.entries(ballot).map(([persona, player]) => [player, persona]));
+  const pinnedCount = Object.keys(ballot).length;
   const complete = targets.every((t) => ballot[t.id]);
   const submitted = myVote?.submitted === true;
   const changed = !submitted || targets.some((t) => myVote.guesses[t.id] !== ballot[t.id]);
-  const reviewing = step >= targets.length;
-  const target = targets[step];
+  const heldFriend = held ? friendById.get(held) : undefined;
+  const personaName = (id: string) => targets.find((t) => t.id === id)?.name ?? "";
 
-  function pick(personaId: string, playerId: string) {
-    const next: Ballot = {};
-    for (const [k, v] of Object.entries(draft)) if (v !== playerId) next[k] = v; // one persona per player
-    next[personaId] = playerId;
+  /** Saves the still-valid picks locally and on the server (they count if time runs out). */
+  function save(next: Ballot) {
     setDraft(next);
-    // Save the picks on the server (still-valid ones only): they count if time runs out.
     const valid: Ballot = {};
     for (const t of targets) {
       const p = next[t.id];
-      if (p && candidates.some((c) => c.id === p)) valid[t.id] = p;
+      if (p && friendById.has(p)) valid[t.id] = p;
     }
     send({ type: "savePicks", guesses: valid });
-    const nextOpen = targets.findIndex((t, i) => i > step && !next[t.id]);
-    const anyOpen = targets.findIndex((t) => !next[t.id]);
-    setStep(nextOpen !== -1 ? nextOpen : anyOpen !== -1 ? anyOpen : targets.length);
+  }
+
+  function hold(playerId: string | null) {
+    setHeld(playerId);
+    const friend = playerId ? friendById.get(playerId) : undefined;
+    setAnnouncement(friend ? `Holding ${friend.name}. Choose a persona.` : "");
+  }
+
+  function pin(personaId: string, playerId: string) {
+    const next: Ballot = {};
+    for (const [k, v] of Object.entries(draft)) if (v !== playerId) next[k] = v; // one persona per friend
+    next[personaId] = playerId;
+    save(next);
+    setHeld(null);
+    setAnnouncement(`${friendById.get(playerId)?.name} pinned on ${personaName(personaId)}.`);
+  }
+
+  /** Takes a pin off its persona and holds that friend again. */
+  function pickUp(personaId: string) {
+    const playerId = ballot[personaId];
+    if (!playerId) return;
+    const next = { ...draft };
+    delete next[personaId];
+    save(next);
+    hold(playerId);
+  }
+
+  function onSlot(personaId: string) {
+    if (held) pin(personaId, held);
+    else if (ballot[personaId]) pickUp(personaId);
+    else setAnnouncement("Choose a friend first.");
+  }
+
+  function onKeyDown(e: KeyboardEvent) {
+    if (e.key === "Escape" && held) {
+      e.stopPropagation();
+      hold(null);
+      setAnnouncement("Let go.");
+    }
+  }
+
+  // Dragging is an enhancement for mouse and pen; tapping does everything too.
+  function onDragStart(e: DragEvent, playerId: string) {
+    e.dataTransfer.setData(DRAG_TYPE, playerId);
+    e.dataTransfer.effectAllowed = "move";
+    hold(playerId);
+  }
+  function onDrop(e: DragEvent, personaId: string) {
+    const playerId = e.dataTransfer.getData(DRAG_TYPE);
+    if (!playerId || !friendById.has(playerId)) return;
+    e.preventDefault();
+    pin(personaId, playerId);
   }
 
   return (
-    <div className={styles.scroll}>
-      <section className={styles.vote} aria-label="Vote">
-        <header className={styles.voteHeader}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: Esc lets go of a held friend from anywhere on the board
+    <div className={styles.scroll} onKeyDown={onKeyDown}>
+      <section className={styles.board} aria-label="Vote">
+        <header className={styles.header}>
           <div>
             <p className={styles.kicker}>
               {game.final ? "Final vote · counts double" : `Round ${game.round} vote`}
             </p>
-            <h1 className={styles.voteTitle}>Who's behind each persona?</h1>
+            <h1 className={styles.title}>
+              {game.final ? "Whomst'd've thought it" : "Pin a friend on every persona"}
+            </h1>
           </div>
-          <Button variant="ghost" onClick={onViewChat}>
-            View chats
-          </Button>
+          <div className={styles.headerSide}>
+            <span className={styles.counter} data-testid="pin-count">
+              {pinnedCount} of {targets.length} pinned
+            </span>
+            <Button variant="ghost" onClick={onViewChat}>
+              View chats
+            </Button>
+          </div>
         </header>
 
-        <ol className={styles.rail} aria-label="Personas to vote on">
-          {targets.map((t, i) => (
-            <li key={t.id}>
-              <button
-                type="button"
-                className={`${styles.railItem} ${i === step ? styles.railCurrent : ""} ${draft[t.id] ? styles.railDone : ""}`}
-                onClick={() => setStep(i)}
-                aria-label={`${t.name}${draft[t.id] ? `: ${playerById.get(draft[t.id] as string)?.name}` : ""}`}
-                aria-current={i === step ? "step" : undefined}
-              >
-                <Avatar name={t.name} url={t.avatarUrl} seed={t.id} color={t.color} size={40} />
-                {draft[t.id] && (
-                  <span className={styles.railCheck} aria-hidden="true">
-                    ✓
-                  </span>
-                )}
-              </button>
-            </li>
+        <ul className={styles.grid} aria-label="Personas">
+          {targets.map((t) => (
+            <PersonaSlot
+              key={t.id}
+              persona={t}
+              serial={personaSerial(room.personas, t.id)}
+              pinned={ballot[t.id] ? friendById.get(ballot[t.id] as string) : undefined}
+              held={heldFriend}
+              onClick={() => onSlot(t.id)}
+              onDragStart={onDragStart}
+              onDrop={(e) => onDrop(e, t.id)}
+            />
           ))}
-          <li>
-            <button
-              type="button"
-              className={`${styles.railReview} ${reviewing ? styles.railCurrent : ""}`}
-              onClick={() => setStep(targets.length)}
-            >
-              Review
-            </button>
-          </li>
-        </ol>
+        </ul>
 
-        {!reviewing && target ? (
-          <div className={styles.voteStep} data-testid="vote-step">
-            <PersonaHeadline persona={target} />
-            <p className={styles.voteQuestion}>
-              Who is playing <strong>{target.name}</strong>?
-            </p>
-            <ul className={styles.candidates}>
-              {candidates.map((p) => {
-                const takenBy = personaByPlayer.get(p.id);
-                const selected = draft[target.id] === p.id;
-                const other =
-                  takenBy && takenBy !== target.id ? targets.find((t) => t.id === takenBy) : undefined;
-                return (
-                  <li key={p.id}>
-                    <button
-                      type="button"
-                      className={`${styles.candidate} ${selected ? styles.candidateSelected : ""}`}
-                      aria-pressed={selected}
-                      onClick={() => pick(target.id, p.id)}
-                      data-testid="candidate"
-                    >
-                      <Avatar name={p.name} url={p.avatarUrl} seed={p.id} size={40} />
-                      <span className={styles.candidateName}>{p.name}</span>
-                      {other && <span className={styles.candidateNote}>now on {other.name}</span>}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ) : (
-          <div className={styles.voteStep} data-testid="vote-review">
-            <ul className={styles.review}>
-              {targets.map((t, i) => {
-                const player = draft[t.id] ? playerById.get(draft[t.id] as string) : undefined;
-                return (
-                  <li key={t.id}>
-                    <button type="button" className={styles.reviewItem} onClick={() => setStep(i)}>
-                      <Avatar name={t.name} url={t.avatarUrl} seed={t.id} color={t.color} size={44} />
-                      <span className={styles.reviewText}>
-                        <span className={styles.reviewPersona}>{t.name}</span>
-                        <span className={player ? styles.reviewPlayer : styles.reviewMissing}>
-                          {player ? `is ${player.name}` : "Not picked yet"}
-                        </span>
-                      </span>
-                      <span className={styles.reviewEdit}>Change</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            <div className={styles.voteFooter}>
-              <p className={styles.voteStatus} role="status" data-testid="vote-status">
-                {submitted && !changed
-                  ? "Your vote is in. You can change it until the vote closes."
-                  : complete
-                    ? "Ready when you are. Your picks are saved and count even if time runs out."
-                    : "Pick a player for every persona. Your picks so far are saved and count if time runs out."}
-              </p>
-              <Button
-                size="lg"
-                disabled={!complete || !changed}
-                onClick={() => send({ type: "submitVote", guesses: ballot })}
-              >
-                {submitted ? "Update vote" : "Submit vote"}
-              </Button>
-            </div>
-          </div>
-        )}
-        <p className={styles.voteProgress}>
+        <div className={styles.footer}>
+          <p className={styles.status} role="status" data-testid="vote-status">
+            {submitted && !changed
+              ? "Your guesses are locked in. You can change them until the vote closes."
+              : complete
+                ? "Ready when you are. Your pins are saved and count even if time runs out."
+                : "Pin a friend on every persona. Your pins so far are saved and count if time runs out."}
+          </p>
+          <Button
+            size="lg"
+            disabled={!complete || !changed}
+            onClick={() => send({ type: "submitVote", guesses: ballot })}
+          >
+            {submitted ? "Update my guesses" : "Lock in my guesses"}
+          </Button>
+        </div>
+        <p className={styles.progress}>
           {game.votedCount} of {game.eligibleCount} players have voted
+        </p>
+
+        <div className={styles.tray} data-testid="friend-tray">
+          <p className={styles.trayHint}>
+            {heldFriend
+              ? `Now tap the persona you think ${heldFriend.name} is playing. Esc lets go.`
+              : "Tap a friend, then a persona. Or drag them across."}
+          </p>
+          <ul className={styles.friends} aria-label="Friends">
+            {friends.map((p) => {
+              const on = pinnedOn.get(p.id);
+              return (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    className={`${styles.chip} ${held === p.id ? styles.chipHeld : ""} ${on && held !== p.id ? styles.chipUsed : ""}`}
+                    aria-pressed={held === p.id}
+                    aria-label={on ? `${p.name}, pinned on ${personaName(on)}` : p.name}
+                    onClick={() => hold(held === p.id ? null : p.id)}
+                    draggable
+                    onDragStart={(e) => onDragStart(e, p.id)}
+                    onDragEnd={() => setHeld((h) => (h === p.id ? null : h))}
+                    data-testid="friend"
+                  >
+                    <Avatar name={p.name} url={p.avatarUrl} seed={p.id} size={36} />
+                    <span className={styles.chipName}>{p.name}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+        <p className="visually-hidden" aria-live="polite">
+          {announcement}
         </p>
       </section>
     </div>
   );
 }
 
-function PersonaHeadline({ persona }: { persona: PublicPersona }) {
-  const facts = [persona.pronouns, persona.age, persona.profession, persona.location].filter(Boolean);
+function PersonaSlot({
+  persona,
+  serial,
+  pinned,
+  held,
+  onClick,
+  onDragStart,
+  onDrop,
+}: {
+  persona: PublicPersona;
+  serial: number | null;
+  pinned: PublicPlayer | undefined;
+  held: PublicPlayer | undefined;
+  onClick: () => void;
+  onDragStart: (e: DragEvent, playerId: string) => void;
+  onDrop: (e: DragEvent) => void;
+}) {
+  const [over, setOver] = useState(false);
+  const target = held !== undefined && held.id !== pinned?.id;
+  const label = target
+    ? `Pin ${held.name} on ${persona.name}`
+    : pinned
+      ? `${persona.name}: ${pinned.name}`
+      : `${persona.name}: nobody yet`;
   return (
-    <div className={styles.headline}>
-      <Avatar name={persona.name} url={persona.avatarUrl} seed={persona.id} color={persona.color} size={96} />
-      <div className={styles.headlineText}>
-        <h2 className={styles.headlineName}>{persona.name}</h2>
-        {facts.length > 0 && <p className={styles.headlineFacts}>{facts.join(" · ")}</p>}
-        {persona.bio && <p className={styles.headlineBio}>{persona.bio}</p>}
-      </div>
-    </div>
+    <li
+      className={`${styles.card} ${target ? styles.cardTarget : ""} ${over ? styles.cardOver : ""}`}
+      style={{ "--persona": persona.color } as CSSProperties}
+      data-testid="vote-card"
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        setOver(false);
+        onDrop(e);
+      }}
+    >
+      <span className={styles.serial}>{formatSerial(serial)}</span>
+      <Avatar name={persona.name} url={persona.avatarUrl} seed={persona.id} color={persona.color} size={72} />
+      <h2 className={styles.personaName}>{persona.name}</h2>
+      <button
+        type="button"
+        className={`${styles.slot} ${pinned ? styles.slotPinned : ""}`}
+        onClick={onClick}
+        aria-label={label}
+        title={pinned && !held ? `Pick ${pinned.name} up again` : undefined}
+        draggable={pinned !== undefined}
+        onDragStart={pinned ? (e) => onDragStart(e, pinned.id) : undefined}
+        data-testid="slot"
+      >
+        {pinned ? (
+          <>
+            <span className={styles.pinDot} aria-hidden="true" />
+            <Avatar name={pinned.name} url={pinned.avatarUrl} seed={pinned.id} size={30} />
+            <span className={styles.slotName}>{pinned.name}</span>
+          </>
+        ) : held ? (
+          <span>Pin {held.name} here</span>
+        ) : (
+          <span>Whomst is {persona.name}?</span>
+        )}
+      </button>
+    </li>
   );
 }

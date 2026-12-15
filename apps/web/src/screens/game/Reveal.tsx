@@ -1,8 +1,9 @@
 import { type PublicPersona, type PublicPlayer, type RevealData, SCORING } from "@ai/shared";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { Avatar } from "../../components/Avatar";
 import { Button } from "../../components/Button";
 import { askConfirm } from "../../components/ConfirmDialog";
+import { formatSerial, personaSerial } from "../../lib/persona";
 import { useRoom } from "../../lib/roomStore";
 import { navigate } from "../../lib/router";
 import styles from "./Loop.module.css";
@@ -30,11 +31,11 @@ export function Reveal({ onViewChat }: { onViewChat: () => void }) {
 
   return (
     <div className={styles.scroll}>
-      <section className={styles.reveal} aria-label="Who was who">
+      <section className={styles.reveal} aria-label="The reveal">
         <header className={styles.voteHeader}>
           <div>
             <p className={styles.kicker}>The reveal</p>
-            <h1 className={styles.voteTitle}>Who was who</h1>
+            <h1 className={styles.voteTitle}>And whomst was behind it all…</h1>
           </div>
           <div className={styles.panelRow}>
             {!allFlipped && (
@@ -81,15 +82,24 @@ export function Reveal({ onViewChat }: { onViewChat: () => void }) {
                 <button
                   type="button"
                   className={`${styles.flip} ${isFlipped ? styles.flipped : ""}`}
+                  style={{ "--persona": p.color } as CSSProperties}
                   onClick={() => flipReveal([p.id])}
                   aria-label={isFlipped ? `${p.name} was ${player?.name}` : `Reveal ${p.name}`}
                   data-testid="flip-card"
                 >
                   <span className={styles.flipInner}>
                     <span className={styles.flipFront}>
+                      <span className={styles.flipSerial}>
+                        {formatSerial(personaSerial(room.personas, p.id))}
+                      </span>
                       <Avatar name={p.name} url={p.avatarUrl} seed={p.id} color={p.color} size={88} />
                       <span className={styles.flipName}>{p.name}</span>
-                      <span className={styles.flipHint}>Tap to reveal</span>
+                      <span className={styles.flipHint}>
+                        Tap to reveal{" "}
+                        <span className={styles.flipQ} aria-hidden="true">
+                          ?
+                        </span>
+                      </span>
                     </span>
                     <span className={styles.flipBack} aria-hidden={!isFlipped}>
                       <span className={styles.flipSmall}>{p.name} was</span>

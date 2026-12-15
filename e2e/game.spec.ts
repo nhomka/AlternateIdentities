@@ -20,7 +20,7 @@ async function startGame(pages: Page[], personas: string[]): Promise<void> {
   await host.getByRole("button", { name: "Start game" }).click();
   await confirmDialog(host, "Start game");
   for (const [i, page] of pages.entries()) {
-    await expect(page.getByRole("heading", { name: "Create your alternate identity" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Create your persona" })).toBeVisible();
     await buildPersona(page, { name: personas[i] as string, profession: "Side table" });
   }
   await host.getByRole("button", { name: "Begin game" }).click();
@@ -34,7 +34,7 @@ test("setup: drafts stay private, and the host begins once everyone is ready", a
   await expect(ben.getByRole("button", { name: "Start game" })).toHaveCount(0);
   await host.getByRole("button", { name: "Start game" }).click();
   await confirmDialog(host, "Start game");
-  await expect(ben.getByRole("heading", { name: "Create your alternate identity" })).toBeVisible();
+  await expect(ben.getByRole("heading", { name: "Create your persona" })).toBeVisible();
 
   // The live preview shows your own draft; others only see a ready tick.
   await buildPersona(ben, { name: "The Landlord", bio: "I own this chat." });

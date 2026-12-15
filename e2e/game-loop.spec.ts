@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { buildPersona, castVote, confirmDialog, openChat, roomWith, takeCard } from "./helpers";
+import { buildPersona, castVote, confirmDialog, openChat, pinFriend, roomWith, takeCard } from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -17,7 +17,7 @@ async function begin(pages: Page[]): Promise<void> {
   await confirmDialog(host, "Start game");
   const names = ["Moth", "The Landlord", "Grandma"];
   for (const [i, page] of pages.entries()) {
-    await expect(page.getByRole("heading", { name: "Create your alternate identity" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Create your persona" })).toBeVisible();
     await buildPersona(page, { name: names[i] as string });
   }
   await host.getByRole("button", { name: "Begin game" }).click();
@@ -63,25 +63,42 @@ test("a full game: prompts, two votes, private results, and the reveal", async (
   await expect(ben.getByTestId("chat-closed")).toContainText("Chat reopens after the vote.");
   await ben.getByRole("button", { name: "Back to the vote" }).click();
 
-  await castVote(ben, RIGHT.Ben);
+  // The board: holding a friend tilts their chip in the accent color; Esc lets go.
+  await expect(ben.getByTestId("pin-count")).toHaveText("0 of 2 pinned");
+  const cai4Ben = ben.getByTestId("friend").filter({ hasText: "Cai" });
+  await cai4Ben.click();
+  await expect(cai4Ben).toHaveAttribute("aria-pressed", "true");
+  await expect(ben.getByRole("button", { name: "Pin Cai on Moth", exact: true })).toBeVisible();
+  await ben.keyboard.press("Escape");
+  await expect(cai4Ben).toHaveAttribute("aria-pressed", "false");
+  await expect(ben.getByRole("button", { name: "Moth: nobody yet", exact: true })).toBeVisible();
+  // Lock in is enabled only once every persona has a pin.
+  await pinFriend(ben, "Grandma", "Cai");
+  await expect(ben.getByRole("button", { name: "Lock in my guesses" })).toBeDisabled();
+  await castVote(ben, { Moth: "Hana" });
+  await expect(ben.getByTestId("pin-count")).toHaveText("2 of 2 pinned");
   await expect(host.getByTestId("vote-count")).toHaveText("1 of 3 voted");
-  // Changing your mind is allowed until the vote closes (picking Hana for Grandma frees up Moth).
-  await ben
-    .getByTestId("vote-review")
-    .getByRole("button", { name: /^Grandma/ })
-    .click();
-  await castVote(ben, { Grandma: "Hana", Moth: "Cai" });
+  // Changing your mind is allowed until the vote closes. Pinning Hana on Grandma moves her off Moth,
+  // and Cai goes back to the tray.
+  await pinFriend(ben, "Grandma", "Hana");
+  await expect(ben.getByRole("button", { name: "Moth: nobody yet", exact: true })).toBeVisible();
+  await expect(ben.getByTestId("pin-count")).toHaveText("1 of 2 pinned");
+  // Tapping a placed pin picks it up again, ready to go elsewhere.
+  await ben.getByRole("button", { name: "Grandma: Hana", exact: true }).click();
+  await expect(ben.getByTestId("friend").filter({ hasText: "Hana" })).toHaveAttribute("aria-pressed", "true");
+  await ben.getByRole("button", { name: "Pin Hana on Grandma", exact: true }).click();
+  await castVote(ben, { Moth: "Cai" });
   // Cai makes one (wrong) pick and never submits: it's saved on the server and still counts (ADR 0005).
-  const step = cai.getByTestId("vote-step");
-  const first = (await step.getByRole("heading").textContent()) as keyof typeof WRONG_CAI;
-  await step.getByTestId("candidate").filter({ hasText: WRONG_CAI[first] }).click();
-  await step.getByRole("heading", { name: first, exact: true }).waitFor({ state: "detached" });
+  const first = (await cai
+    .getByTestId("vote-card")
+    .first()
+    .getByRole("heading")
+    .textContent()) as keyof typeof WRONG_CAI;
+  await pinFriend(cai, first, WRONG_CAI[first]);
   await cai.waitForTimeout(500); // the save has no visible echo; give it a moment before reloading
   await cai.reload();
-  // After a reload the pick is still there (the persona's rail button names the pick).
-  await expect(
-    cai.getByRole("button", { name: new RegExp(`^${first}: ${WRONG_CAI[first]}$`) }),
-  ).toBeVisible();
+  // After a reload the pin is still there.
+  await expect(cai.getByRole("button", { name: `${first}: ${WRONG_CAI[first]}`, exact: true })).toBeVisible();
   await castVote(host, RIGHT.Hana);
   await expect(host.getByTestId("vote-count")).toHaveText("2 of 3 voted");
   // The host ends it early (a quiet button now, #28); unsubmitted picks count.
@@ -115,7 +132,9 @@ test("a full game: prompts, two votes, private results, and the reveal", async (
   // The reveal starts by itself after a short drumroll (5 s from the last ballot). The wait is
   // generous because local Durable Object alarms can fire a few seconds late on slow CI machines.
   for (const p of pages) {
-    await expect(p.getByRole("heading", { name: "Who was who" })).toBeVisible({ timeout: 20_000 });
+    await expect(p.getByRole("heading", { name: "And whomst was behind it all…" })).toBeVisible({
+      timeout: 20_000,
+    });
     await expect(p.getByText("Flip every card to see the scores.")).toBeVisible();
   }
   await ben.getByRole("button", { name: "Reveal Moth" }).click();
@@ -141,12 +160,12 @@ test("a full game: prompts, two votes, private results, and the reveal", async (
   await openChat(ben, "General chat");
   await expect(ben.getByTestId("chat-closed")).toContainText("The game is over");
   await ben.reload();
-  await expect(ben.getByRole("heading", { name: "Who was who" })).toBeVisible();
+  await expect(ben.getByRole("heading", { name: "And whomst was behind it all…" })).toBeVisible();
 
   // And there's a way out. Leaving before seeing the scores asks first (#33); Cai hasn't flipped the cards.
   await cai.getByRole("button", { name: "Back to home" }).click();
   await cai.getByTestId("confirm-dialog").getByRole("button", { name: "Stay" }).click();
-  await expect(cai.getByRole("heading", { name: "Who was who" })).toBeVisible();
+  await expect(cai.getByRole("heading", { name: "And whomst was behind it all…" })).toBeVisible();
   await cai.getByRole("button", { name: "Back to home" }).click();
   await confirmDialog(cai, "Go home");
   await expect(cai.getByRole("button", { name: "Create a room" })).toBeVisible();

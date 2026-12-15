@@ -127,23 +127,22 @@ export async function takeCard(page: Page, kind: string, text?: string | RegExp)
   await card.waitFor({ state: "detached" });
 }
 
+/** On the vote board, holds a friend by tapping their chip and pins them on a persona. */
+export async function pinFriend(page: Page, persona: string, player: string): Promise<void> {
+  await page.getByTestId("friend").filter({ hasText: player }).click();
+  await page.getByRole("button", { name: `Pin ${player} on ${persona}`, exact: true }).click();
+  await page.getByRole("button", { name: `${persona}: ${player}`, exact: true }).waitFor();
+}
+
 /**
- * Fills in the ballot (persona name → player name) step by step and submits it.
+ * Pins every pick (persona name → player name) on the vote board and locks them in.
  * `last`: this is the final ballot, so the vote closes instead of confirming.
  */
 export async function castVote(page: Page, picks: Record<string, string>, last = false): Promise<void> {
-  const step = page.getByTestId("vote-step");
-  for (let i = 0; i < Object.keys(picks).length; i++) {
-    const persona = (await step.getByRole("heading").textContent()) as string;
-    const player = picks[persona];
-    if (!player) throw new Error(`no pick for ${persona}`);
-    await step.getByTestId("candidate").filter({ hasText: player }).click();
-    await step.getByRole("heading", { name: persona, exact: true }).waitFor({ state: "detached" });
-  }
-  await page.getByTestId("vote-review").waitFor();
-  await page.getByRole("button", { name: /Submit vote|Update vote/ }).click();
-  if (last) await page.getByTestId("vote-review").waitFor({ state: "detached" });
-  else await page.getByTestId("vote-status").getByText("Your vote is in").waitFor();
+  for (const [persona, player] of Object.entries(picks)) await pinFriend(page, persona, player);
+  await page.getByRole("button", { name: /Lock in my guesses|Update my guesses/ }).click();
+  if (last) await page.getByTestId("friend-tray").waitFor({ state: "detached" });
+  else await page.getByTestId("vote-status").getByText("Your guesses are locked in").waitFor();
 }
 
 /** Answers the in-app confirmation dialog (#17) by clicking its confirm button. */
