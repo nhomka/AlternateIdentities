@@ -16,12 +16,15 @@ import { type Connection, type ConnectionContext, Server } from "partyserver";
 import { isValidDeviceToken, sha256Hex } from "../crypto";
 import type { Env } from "../env";
 import { sanitizeJpeg } from "../media/jpeg";
+import { settleDuplicate } from "./connections";
 import { CLOSE_CODES, type Effects, RoomCore } from "./core";
 import { mediaUrl } from "./serialize";
 import { createRoomState, migrateState, type RoomState } from "./state";
 
 interface ConnState {
   tokenHash: string;
+  /** Random per socket, so a socket can tell itself apart from others sharing its connection id. */
+  nonce?: string;
 }
 
 type UploadResult = { ok: true; url: string } | { ok: false; status: number; error: string };
@@ -147,7 +150,19 @@ export class RoomServer extends Server<Env> {
       return;
     }
     const tokenHash = await sha256Hex(token);
-    conn.setState({ tokenHash } satisfies ConnState);
+    const nonce = randomId();
+    conn.setState({ tokenHash, nonce } satisfies ConnState);
+    // A device that reconnects under its old connection id (phone slept, network
+    // changed) can find its previous socket still half-open here.
+    const others = this.socketsOf(conn.id).filter((c) => (c.state as ConnState | null)?.nonce !== nonce);
+    if (others.length) {
+      const tokens = others.map((c) => (c.state as ConnState | null)?.tokenHash ?? null);
+      if (settleDuplicate(tokenHash, tokens) === "refuse") {
+        conn.close(1008, "connection id in use");
+        return;
+      }
+      for (const old of others) old.close(CLOSE_CODES.replaced, "replaced");
+    }
     await this.apply(this.core.connect(conn.id, tokenHash));
   }
 
@@ -163,6 +178,8 @@ export class RoomServer extends Server<Env> {
 
   override async onClose(conn: Connection): Promise<void> {
     if (!this.core) return;
+    // A replaced (or refused) socket closing must not disconnect the live one sharing its id.
+    if (this.socketsOf(conn.id).length) return;
     await this.apply(this.core.disconnect(conn.id));
   }
 
@@ -197,11 +214,13 @@ export class RoomServer extends Server<Env> {
     for (const m of fx.appendMessages) {
       this.ctx.storage.sql.exec("INSERT INTO messages (body) VALUES (?)", JSON.stringify(m));
     }
+    // Not getConnection(): it throws when two sockets share an id, which would
+    // stop everyone after that recipient from getting the message.
     for (const { connId, msg } of fx.send) {
-      this.getConnection(connId)?.send(JSON.stringify(msg));
+      for (const c of this.socketsOf(connId)) c.send(JSON.stringify(msg));
     }
     for (const { connId, code, reason } of fx.close) {
-      this.getConnection(connId)?.close(code, reason);
+      for (const c of this.socketsOf(connId)) c.close(code, reason);
     }
     if (fx.deleteMedia.length) {
       await this.env.MEDIA.delete(fx.deleteMedia.map((f) => this.mediaKey(f)));
@@ -221,6 +240,11 @@ export class RoomServer extends Server<Env> {
     const expiry = this.core.state.lastActivityAt + ROOM_TTL_MS;
     const deadline = this.core.nextDeadline();
     await this.ctx.storage.setAlarm(deadline !== null ? Math.min(deadline, expiry) : expiry);
+  }
+
+  /** Open sockets with this connection id (usually one; briefly two while a stale one is replaced). */
+  private socketsOf(connId: string): Connection[] {
+    return [...this.getConnections(connId)].filter((c) => c.id === connId);
   }
 
   private mediaKey(file: string): string {
