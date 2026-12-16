@@ -52,6 +52,11 @@ export function uploadPersonaAvatar(code: string, jpeg: Blob): Promise<string> {
   return uploadJpeg(`/api/rooms/${code}/persona-avatar`, jpeg);
 }
 
+/** Your drawing in the running drawing round (ADR 0007). Only you see it until the gallery. */
+export function uploadDrawing(code: string, jpeg: Blob): Promise<string> {
+  return uploadJpeg(`/api/rooms/${code}/drawing`, jpeg);
+}
+
 /** An image message in a channel you're in (playing). It arrives over the socket like any message. */
 export function uploadChatImage(code: string, channelId: string, jpeg: Blob): Promise<string> {
   return uploadJpeg(`/api/rooms/${code}/channels/${channelId}/images`, jpeg);

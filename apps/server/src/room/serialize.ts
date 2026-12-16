@@ -8,6 +8,7 @@
 import {
   type Channel,
   type GameStatus,
+  type MinigameStatus,
   nameKey,
   type PersonaDraft,
   type PublicPersona,
@@ -80,6 +81,9 @@ export function toPublicRoom(state: RoomState, isConnected: (playerId: string) =
       roundTimerMinutes: state.settings.roundTimerMinutes,
       voteTimerMinutes: state.settings.voteTimerMinutes,
       autoPromptMinutes: state.settings.autoPromptMinutes,
+      drawingRounds: [...state.settings.drawingRounds],
+      drawingStartMinutes: state.settings.drawingStartMinutes,
+      drawingSeconds: state.settings.drawingSeconds,
     },
     players: state.players.map((p) => toPublicPlayer(state, p, isConnected(p.id))),
     // Personas are public only once play begins, listed alphabetically (never in join order).
@@ -113,6 +117,22 @@ export function toGameStatus(state: RoomState): GameStatus | null {
     advanceAt: g.stage === "results" ? g.advanceAt : null,
     votedCount: g.stage === "voting" ? eligible.filter((p) => g.ballots[p.id]).length : 0,
     eligibleCount: eligible.length,
+    minigame: toMinigameStatus(state),
+    nextDrawingAt: g.stage === "chat" ? g.nextDrawingAt : null,
+  };
+}
+
+/** The running minigame: the prompt, the deadline and a count. Never who sent what, or when. */
+function toMinigameStatus(state: RoomState): MinigameStatus | null {
+  const m = state.game?.minigame;
+  if (!m) return null;
+  const active = state.personas.filter((p) => !p.removed);
+  return {
+    kind: m.kind,
+    prompt: m.prompt,
+    endsAt: m.endsAt,
+    doneCount: active.filter((p) => m.submissions[p.id]).length,
+    eligibleCount: active.length,
   };
 }
 

@@ -7,7 +7,7 @@ import { type Ballot, DEFAULT_SETTINGS, type GameStage, type RoomPhase, type Roo
  * Chat messages are not part of this record (they're stored row by row; see RoomServer).
  */
 export interface RoomState {
-  version: 5;
+  version: 6;
   code: string;
   createdAt: number;
   lastActivityAt: number;
@@ -49,6 +49,22 @@ export interface GameRecord {
   history: ClosedRound[];
   /** Library prompts already sent (random picks avoid repeats). */
   usedPromptIds: string[];
+  /** The running minigame (ADR 0007), or null. */
+  minigame: MinigameRecord | null;
+  /** Chat stage: when this round's scheduled drawing round starts (null = none pending). */
+  nextDrawingAt: number | null;
+  /** Library drawing prompts already used. */
+  usedDrawingPromptIds: string[];
+}
+
+/** A running drawing round (ADR 0007). The only minigame so far. */
+export interface MinigameRecord {
+  kind: "drawing";
+  prompt: string;
+  /** Drawing stops at this time; drawings are accepted for FLOW.drawingGraceMs more. */
+  endsAt: number;
+  /** SECRET until the gallery: personaId → media file. Keyed by persona, never by player. */
+  submissions: Record<string, string>;
 }
 
 export interface ClosedRound {
@@ -97,14 +113,14 @@ export interface ChannelRecord {
 
 export function createRoomState(code: string, creatorTokenHash: string, now: number): RoomState {
   return {
-    version: 5,
+    version: 6,
     code,
     createdAt: now,
     lastActivityAt: now,
     creatorTokenHash,
     hostPlayerId: null,
     phase: "lobby",
-    settings: { ...DEFAULT_SETTINGS },
+    settings: defaultSettings(),
     players: [],
     bannedTokenHashes: [],
     personas: [],
@@ -113,27 +129,52 @@ export function createRoomState(code: string, creatorTokenHash: string, now: num
   };
 }
 
+/** A fresh copy of the default settings (the drawing schedule is an array, so never share it). */
+export function defaultSettings(): RoomSettings {
+  return { ...DEFAULT_SETTINGS, drawingRounds: [...DEFAULT_SETTINGS.drawingRounds] };
+}
+
+/** Fields added to the game record in v6 (the drawing round, ADR 0007). */
+const V6_GAME = { minigame: null, nextDrawingAt: null, usedDrawingPromptIds: [] as string[] };
+
 /** Upgrades state saved by an older version of the code (e.g. rooms created before M2). */
 export function migrateState(raw: RoomState | (Omit<RoomState, "version"> & { version: number })): RoomState {
-  if (raw.version === 5) return raw as RoomState;
+  if (raw.version === 6) return raw as RoomState;
+  // v5 → v6: the drawing round. Rooms already in play get the default schedule.
+  const v5 = migrateToV5(raw);
+  return {
+    ...v5,
+    version: 6,
+    settings: { ...defaultSettings(), ...v5.settings },
+    game: v5.game ? { ...V6_GAME, usedDrawingPromptIds: [], ...v5.game } : null,
+  };
+}
+
+type V5State = Omit<RoomState, "version" | "game"> & {
+  version: 5;
+  game: Omit<GameRecord, keyof typeof V6_GAME> | null;
+};
+
+function migrateToV5(raw: RoomState | (Omit<RoomState, "version"> & { version: number })): V5State {
+  if (raw.version === 5) return raw as unknown as V5State;
   if (raw.version === 4) {
     // v4 → v5: saved picks (ADR 0005).
-    const v4 = raw as unknown as RoomState;
+    const v4 = raw as unknown as V5State;
     return { ...v4, version: 5, game: v4.game ? { ...v4.game, picks: {} } : null };
   }
   if (raw.version === 3) {
     // v3 → v4: the automatic results intermission (ADR 0004). A room already showing
     // results waits for the host, as it did before.
-    const v3 = raw as unknown as RoomState;
+    const v3 = raw as unknown as V5State;
     return { ...v3, version: 5, game: v3.game ? { ...v3.game, advanceAt: null, picks: {} } : null };
   }
   const old = raw as Partial<RoomState> & { players: Array<Partial<PlayerRecord>> };
   return {
-    ...(old as RoomState),
+    ...(old as unknown as V5State),
     version: 5,
     // v1/v2 rooms: fill in settings added later. A game already in play starts at round 1;
     // RoomCore creates any missing Host channels on load.
-    settings: { ...DEFAULT_SETTINGS, ...old.settings },
+    settings: { ...defaultSettings(), ...old.settings },
     game:
       old.game ??
       (old.phase === "playing"

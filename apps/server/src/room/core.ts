@@ -9,13 +9,16 @@
  *
  * Secrecy (see ADR 0002, 0003): nothing sent from here may link a player to a persona,
  * except the recipient's own persona and players the host removed during play, until
- * the game is finished. Ballots and per-player scores reach only their owner.
+ * the game is finished. Ballots and per-player scores reach only their owner, and so do
+ * drawings until the gallery posts them all at once (ADR 0007).
  */
 import {
   type Ballot,
   type ChatMessage,
   type ClientMessage,
   correctCount,
+  DRAWING_PROMPTS,
+  drawingPromptById,
   type ErrorCode,
   FLOW,
   type HostTag,
@@ -36,7 +39,9 @@ import {
   sanitizeMultiline,
   type Takeover,
 } from "@ai/shared";
-import { eligiblePlayers, toChannel, toDraft, toPublicRoom, toReveal } from "./serialize";
+import { drawing } from "./minigames/drawing";
+import type { MinigameContext } from "./minigames/types";
+import { eligiblePlayers, mediaUrl, toChannel, toDraft, toPublicRoom, toReveal } from "./serialize";
 import type { ChannelRecord, GameRecord, PersonaRecord, PlayerRecord, RoomState } from "./state";
 
 export interface Effects {
@@ -58,6 +63,9 @@ export const CLOSE_CODES = {
 
 const TYPING_MIN_INTERVAL_MS = 1500;
 const MINUTE = 60_000;
+/** Breathing room around a scheduled drawing round (before the vote, after another drawing round). */
+const DRAWING_GAP_MS = 15_000;
+const MINIGAME_RUNNING = "Wait for the drawing round to finish (or end it) first.";
 
 function emptyEffects(): Effects {
   return { send: [], close: [], deleteMedia: [], appendMessages: [], persist: false };
@@ -114,6 +122,8 @@ export class RoomCore {
       if (this.state.phase === "playing" && g?.stage === "voting") {
         fx.send.push({ connId, msg: this.myVoteMsg(g, player) });
       }
+      const mine = this.myDrawingFile(player);
+      if (mine) fx.send.push({ connId, msg: { type: "myDrawing", url: mediaUrl(this.state.code, mine) } });
       if (this.state.phase === "finished") {
         fx.send.push({ connId, msg: { type: "reveal", reveal: toReveal(this.state) } });
       }
@@ -188,7 +198,17 @@ export class RoomCore {
       case "typing":
         return this.typing(fx, connId, player, msg.channelId);
       case "startVote":
-        return this.hostAction(fx, connId, player, ["chat"], () => this.openVote(fx));
+        return this.hostAction(fx, connId, player, ["chat"], () => {
+          // A running minigame ends by itself first; the host waits (or ends it) rather than cut it off.
+          if (this.state.game?.minigame) this.fail(fx, connId, "minigame_running", MINIGAME_RUNNING);
+          else this.openVote(fx);
+        });
+      case "startDrawing":
+        return this.hostAction(fx, connId, player, ["chat"], () =>
+          this.startDrawing(fx, connId, player, msg.promptId, msg.text, msg.seconds),
+        );
+      case "endMinigame":
+        return this.hostAction(fx, connId, player, ["chat"], () => this.endMinigame(fx, connId));
       case "savePicks":
         return this.savePicks(fx, connId, player, msg.guesses);
       case "closeVote":
@@ -259,6 +279,41 @@ export class RoomCore {
       imageUrl: url,
       at: this.now(),
     });
+    return { ok: true, fx };
+  }
+
+  /** Can this device send a drawing right now? (Checked before the upload is stored.) */
+  canSubmitDrawing(tokenHash: string): ErrorCode | null {
+    const player = this.playerByToken(tokenHash);
+    if (!player) return "not_in_room";
+    if (this.state.phase !== "playing") return "wrong_phase";
+    const persona = this.personaOf(player);
+    if (player.removed || !persona || persona.removed) return "removed";
+    const m = this.state.game?.minigame;
+    if (m?.kind !== "drawing" || !drawing.accepting(this.minigameCtx(emptyEffects()), m))
+      return "drawing_closed";
+    return null;
+  }
+
+  /** Your drawing for the running drawing round. Called after the image was validated and stored. */
+  submitDrawing(tokenHash: string, file: string): Result {
+    const problem = this.canSubmitDrawing(tokenHash);
+    if (problem) return { ok: false, code: problem };
+    const player = this.playerByToken(tokenHash) as PlayerRecord;
+    const persona = this.personaOf(player) as PersonaRecord;
+    const fx = emptyEffects();
+    const ctx = this.minigameCtx(fx);
+    const m = (this.state.game as GameRecord).minigame as NonNullable<GameRecord["minigame"]>;
+    drawing.submit(ctx, m, persona.id, file);
+    // Your own drawing goes back only to you; everyone else learns only the new count.
+    for (const [cid, th] of this.conns) {
+      if (th === player.tokenHash) {
+        fx.send.push({ connId: cid, msg: { type: "myDrawing", url: mediaUrl(this.state.code, file) } });
+      }
+    }
+    this.touch(fx);
+    if (drawing.allDone(ctx, m)) this.finishMinigame(fx);
+    else this.broadcastRoom(fx);
     return { ok: true, fx };
   }
 
@@ -351,6 +406,13 @@ export class RoomCore {
     if (msg.roundTimerMinutes !== undefined) s.roundTimerMinutes = msg.roundTimerMinutes;
     if (msg.voteTimerMinutes !== undefined) s.voteTimerMinutes = msg.voteTimerMinutes;
     if (msg.autoPromptMinutes !== undefined) s.autoPromptMinutes = msg.autoPromptMinutes;
+    if (msg.drawingRounds !== undefined) {
+      // Stored in a stable order: round numbers ascending, then "final".
+      const nums = msg.drawingRounds.filter((r): r is number => r !== "final").sort((a, b) => a - b);
+      s.drawingRounds = msg.drawingRounds.includes("final") ? [...nums, "final"] : nums;
+    }
+    if (msg.drawingStartMinutes !== undefined) s.drawingStartMinutes = msg.drawingStartMinutes;
+    if (msg.drawingSeconds !== undefined) s.drawingSeconds = msg.drawingSeconds;
     this.touch(fx);
     this.broadcastRoom(fx);
     return fx;
@@ -461,6 +523,9 @@ export class RoomCore {
       picks: {},
       history: [],
       usedPromptIds: [],
+      minigame: null,
+      nextDrawingAt: null,
+      usedDrawingPromptIds: [],
     };
     this.scheduleChatTimers(this.state.game);
     this.touch(fx);
@@ -588,6 +653,20 @@ export class RoomCore {
     const g = this.state.game;
     if (!g || this.state.phase !== "playing") return fx;
     const now = this.now();
+    // Minigames first, so a drawing round that ends as the round timer runs out posts its gallery
+    // before the vote opens (openVote would finish it anyway).
+    if (g.minigame && now >= g.minigame.endsAt + FLOW.drawingGraceMs) this.finishMinigame(fx);
+    if (g.stage === "chat" && g.nextDrawingAt !== null && now >= g.nextDrawingAt) {
+      if (g.minigame) {
+        // A drawing round the host started is still running: the scheduled one waits for it.
+        g.nextDrawingAt = g.minigame.endsAt + FLOW.drawingGraceMs + DRAWING_GAP_MS;
+        this.touch(fx);
+        this.broadcastRoom(fx);
+      } else {
+        g.nextDrawingAt = null;
+        this.beginDrawing(fx, this.pickDrawingPrompt(g).text, this.state.settings.drawingSeconds);
+      }
+    }
     if (g.stage === "chat" && g.roundEndsAt !== null && now >= g.roundEndsAt) {
       this.openVote(fx);
     } else if (g.stage === "voting" && g.voteEndsAt !== null && now >= g.voteEndsAt) {
@@ -610,9 +689,14 @@ export class RoomCore {
   nextDeadline(): number | null {
     const g = this.state.game;
     if (!g || this.state.phase !== "playing") return null;
-    const times = [g.roundEndsAt, g.voteEndsAt, g.nextPromptAt, g.advanceAt].filter(
-      (t): t is number => t !== null,
-    );
+    const times = [
+      g.roundEndsAt,
+      g.voteEndsAt,
+      g.nextPromptAt,
+      g.advanceAt,
+      g.nextDrawingAt,
+      g.minigame ? g.minigame.endsAt + FLOW.drawingGraceMs : null,
+    ].filter((t): t is number => t !== null);
     return times.length ? Math.min(...times) : null;
   }
 
@@ -636,6 +720,9 @@ export class RoomCore {
 
   private openVote(fx: Effects): void {
     const g = this.state.game as GameRecord;
+    // The round timer ran out mid-minigame: it ends now (its gallery is posted), then the vote opens.
+    if (g.minigame) this.finishMinigame(fx);
+    g.nextDrawingAt = null;
     g.stage = "voting";
     g.ballots = {};
     g.picks = {};
@@ -839,6 +926,12 @@ export class RoomCore {
     const g = this.state.game as GameRecord;
     if (g.final) return;
     g.final = true;
+    // "Final" in the drawing schedule follows the round that's actually final. A round that was
+    // scheduled by number already has (or had) its drawing round.
+    const s = this.state.settings;
+    if (s.drawingRounds.includes("final") && !s.drawingRounds.includes(g.round)) {
+      g.nextDrawingAt = this.drawingStartTime(g);
+    }
     this.touch(fx);
     this.broadcastRoom(fx);
     this.hostPost(
@@ -933,11 +1026,155 @@ export class RoomCore {
   }
 
   private scheduleChatTimers(g: GameRecord): void {
-    const { roundTimerMinutes, autoPromptMinutes } = this.state.settings;
+    const { roundTimerMinutes, autoPromptMinutes, drawingRounds } = this.state.settings;
     const now = this.now();
     g.roundEndsAt = roundTimerMinutes ? now + roundTimerMinutes * MINUTE : null;
     g.nextPromptAt = autoPromptMinutes ? now + autoPromptMinutes * MINUTE : null;
     g.voteEndsAt = null;
+    const scheduled = drawingRounds.includes(g.round) || (g.final && drawingRounds.includes("final"));
+    g.nextDrawingAt = scheduled ? this.drawingStartTime(g) : null;
+  }
+
+  /**
+   * When a scheduled drawing round starts: the set minutes from now, but always early enough to
+   * finish (drawing time, grace and a short gap) before the round timer opens the vote.
+   */
+  private drawingStartTime(g: GameRecord): number {
+    const { drawingStartMinutes, drawingSeconds } = this.state.settings;
+    const now = this.now();
+    const wanted = now + drawingStartMinutes * MINUTE;
+    if (g.roundEndsAt === null) return wanted;
+    const latest = g.roundEndsAt - drawingSeconds * 1000 - FLOW.drawingGraceMs - DRAWING_GAP_MS;
+    return Math.max(now + DRAWING_GAP_MS, Math.min(wanted, latest));
+  }
+
+  // ---------- minigames (ADR 0007) ----------
+
+  private startDrawing(
+    fx: Effects,
+    connId: string,
+    host: PlayerRecord,
+    promptId: string | undefined,
+    rawText: string | undefined,
+    seconds: number,
+  ): void {
+    const g = this.state.game as GameRecord;
+    if (g.minigame) {
+      this.fail(fx, connId, "minigame_running", MINIGAME_RUNNING);
+      return;
+    }
+    let text: string | null;
+    if (rawText !== undefined) text = sanitizeMultiline(rawText, LIMITS.promptMaxLength);
+    else if (promptId !== undefined) {
+      const prompt = drawingPromptById(promptId);
+      text = prompt?.text ?? null;
+      if (prompt && !g.usedDrawingPromptIds.includes(prompt.id)) g.usedDrawingPromptIds.push(prompt.id);
+    } else text = this.pickDrawingPrompt(g).text;
+    if (!text) {
+      this.fail(fx, connId, "invalid_prompt", `Prompts must be 1–${LIMITS.promptMaxLength} characters.`);
+      return;
+    }
+    if (!this.takeToken(host.id)) {
+      this.fail(fx, connId, "rate_limited", "Slow down a little.");
+      return;
+    }
+    this.beginDrawing(fx, text, seconds);
+  }
+
+  private beginDrawing(fx: Effects, prompt: string, seconds: number): void {
+    const g = this.state.game as GameRecord;
+    const m = drawing.start(this.minigameCtx(fx), { prompt, seconds });
+    g.minigame = m;
+    this.touch(fx);
+    this.broadcastRoom(fx);
+    this.hostPost(
+      fx,
+      this.generalChannel(),
+      `Drawing round! ${prompt} You have ${seconds} seconds. The drawings go up here when time's up.`,
+      "drawing",
+    );
+    this.takeoverAll(fx, { kind: "drawingStarted", prompt, endsAt: m.endsAt });
+  }
+
+  /**
+   * Host: stop drawing now. Drawing time ends at once, but late drawings (auto-sent at the
+   * buzzer) still get the grace period, unless everyone has already sent one.
+   */
+  private endMinigame(fx: Effects, connId: string): void {
+    const g = this.state.game as GameRecord;
+    const m = g.minigame;
+    if (!m) {
+      this.fail(fx, connId, "no_minigame", "There's no minigame running.");
+      return;
+    }
+    if (drawing.allDone(this.minigameCtx(fx), m)) {
+      this.finishMinigame(fx);
+      return;
+    }
+    const now = this.now();
+    if (m.endsAt > now) {
+      m.endsAt = now;
+      this.touch(fx);
+      this.broadcastRoom(fx);
+    }
+  }
+
+  private finishMinigame(fx: Effects): void {
+    const g = this.state.game as GameRecord;
+    const m = g.minigame;
+    if (!m) return;
+    g.minigame = null;
+    drawing.finish(this.minigameCtx(fx), m);
+    this.touch(fx);
+    this.broadcastRoom(fx);
+  }
+
+  /** A random library drawing prompt not used yet in this room (starts over once all are used). */
+  private pickDrawingPrompt(g: GameRecord) {
+    let unused = DRAWING_PROMPTS.filter((p) => !g.usedDrawingPromptIds.includes(p.id));
+    if (unused.length === 0) {
+      g.usedDrawingPromptIds = [];
+      unused = [...DRAWING_PROMPTS];
+    }
+    const prompt = unused[Math.floor(Math.random() * unused.length)] as (typeof DRAWING_PROMPTS)[number];
+    g.usedDrawingPromptIds.push(prompt.id);
+    return prompt;
+  }
+
+  /** Your own stored drawing in the running drawing round, if any. */
+  private myDrawingFile(player: PlayerRecord): string | null {
+    const m = this.state.phase === "playing" ? this.state.game?.minigame : null;
+    const persona = this.personaOf(player);
+    return (m && persona && m.submissions[persona.id]) || null;
+  }
+
+  /** What a minigame may touch (minigames/types.ts): personas, General, media. Never players. */
+  private minigameCtx(fx: Effects): MinigameContext {
+    return {
+      now: () => this.now(),
+      activePersonas: () =>
+        this.state.personas
+          .filter((p) => !p.removed)
+          .sort((a, b) => nameKey(a.name).localeCompare(nameKey(b.name))),
+      hostPost: (text, tag) => this.hostPost(fx, this.generalChannel(), text, tag),
+      postImageAs: (personaId, imageUrl, at) => {
+        const general = this.generalChannel();
+        if (!general) return;
+        this.postMessage(fx, {
+          id: randomId(),
+          channelId: general.id,
+          sender: { personaId },
+          kind: "image",
+          imageUrl,
+          at,
+        });
+      },
+      mediaUrl: (file) => mediaUrl(this.state.code, file),
+      deleteMedia: (file) => {
+        fx.deleteMedia.push(file);
+      },
+      announce: (takeover) => this.takeoverAll(fx, takeover),
+    };
   }
 
   private allVoted(g: GameRecord): boolean {
@@ -1068,6 +1305,7 @@ export class RoomCore {
       persona.removed = true;
       const g = this.state.game;
       if (g?.stage === "voting") this.dropFromBallots(fx, g, target, persona);
+      if (g?.minigame) drawing.dropPersona(this.minigameCtx(fx), g.minigame, persona.id);
       this.touch(fx);
       this.broadcastRoom(fx);
       this.hostPost(
@@ -1076,8 +1314,9 @@ export class RoomCore {
         `${target.name} has been removed. They were playing ${persona.name}.`,
         "removed",
       );
-      // Everyone left may now have voted.
+      // Everyone left may now have voted, or drawn.
       if (g?.stage === "voting" && this.allVoted(g)) this.closeVote(fx);
+      if (g?.minigame && drawing.allDone(this.minigameCtx(fx), g.minigame)) this.finishMinigame(fx);
     } else {
       // Lobby or setup: nothing is public yet, so the player simply disappears.
       this.deletePlayer(fx, target);

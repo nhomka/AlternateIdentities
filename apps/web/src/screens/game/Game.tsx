@@ -10,13 +10,15 @@ import { personaSerial } from "../../lib/persona";
 import { useRoom, useSelf } from "../../lib/roomStore";
 import { Banner } from "./Banner";
 import { Composer } from "./Composer";
+import { useDrawingRound } from "./drawingRound";
 import styles from "./Game.module.css";
-import { GameBar } from "./GameBar";
+import { DrawingLine, GameBar } from "./GameBar";
 import { HostPanel } from "./HostPanel";
 import loop from "./Loop.module.css";
 import { MessageList } from "./MessageList";
 import { channelMembers, channelTitle, personaMap, sortChannels } from "./model";
 import { Reveal } from "./Reveal";
+import { SketchPad } from "./SketchPad";
 import { TakeoverCard } from "./TakeoverCard";
 import { useIsWide } from "./useIsWide";
 import { Vote } from "./Vote";
@@ -26,6 +28,7 @@ type Dialog =
   | { kind: "newChat" }
   | { kind: "players" }
   | { kind: "host" }
+  | { kind: "pad" }
   | null;
 
 /** Can players post and open side chats right now? Only in a round's chat stage (ADR 0004 §4). */
@@ -55,6 +58,9 @@ export function Game() {
   const stageKey = `${room?.phase}:${room?.game?.round}:${room?.game?.stage}`;
   const [peekKey, setPeekKey] = useState<string | null>(null);
 
+  const drawingOpen = useRoom((s) => s.room?.phase === "playing" && !!s.room.game?.minigame);
+  useDrawingRound();
+
   const personas = useMemo(() => (room ? personaMap(room) : new Map<string, PublicPersona>()), [room]);
   const general = channels.find((c) => c.kind === "general");
 
@@ -62,6 +68,11 @@ export function Game() {
   useEffect(() => {
     if (wide && !activeChannelId && general) setActiveChannel(general.id);
   }, [wide, activeChannelId, general, setActiveChannel]);
+
+  // The pad closes by itself when the drawing round ends.
+  useEffect(() => {
+    if (!drawingOpen) setDialog((d) => (d?.kind === "pad" ? null : d));
+  }, [drawingOpen]);
 
   if (!room || !self) return null;
   const me = selfPersonaId ? personas.get(selfPersonaId) : undefined;
@@ -77,6 +88,7 @@ export function Game() {
   return (
     <div className={styles.screen}>
       <GameBar isHost={self.isHost} onHostTools={() => setDialog({ kind: "host" })} />
+      {!finished && <DrawingLine onOpenPad={() => setDialog({ kind: "pad" })} />}
       {!finished && (
         <Banner
           onOpenGeneral={() => {
@@ -126,7 +138,12 @@ export function Game() {
       )}
 
       {takeover && !finished && !dialog && (
-        <TakeoverCard takeover={takeover} personas={personas} onClose={dismissTakeover} />
+        <TakeoverCard
+          takeover={takeover}
+          personas={personas}
+          onClose={dismissTakeover}
+          onOpenPad={() => setDialog({ kind: "pad" })}
+        />
       )}
       {dialog?.kind === "persona" && (
         <PersonaDialog personaId={dialog.personaId} onClose={() => setDialog(null)} />
@@ -134,6 +151,7 @@ export function Game() {
       {dialog?.kind === "newChat" && <NewChatDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === "players" && <PlayersDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === "host" && <HostPanel onClose={() => setDialog(null)} />}
+      {dialog?.kind === "pad" && drawingOpen && <SketchPad onClose={() => setDialog(null)} />}
     </div>
   );
 }

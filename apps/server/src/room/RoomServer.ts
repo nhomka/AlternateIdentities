@@ -38,6 +38,7 @@ const ERROR_STATUS: Partial<Record<ErrorCode, number>> = {
   unknown_channel: 404,
   rate_limited: 429,
   room_limit: 409,
+  drawing_closed: 409,
 };
 
 export class RoomServer extends Server<Env> {
@@ -100,6 +101,13 @@ export class RoomServer extends Server<Env> {
     return this.storeImage(body, LIMITS.chatImageMaxBytes, (file, core) =>
       core.postImage(tokenHash, channelId, mediaUrl(this.name, file)),
     );
+  }
+
+  /** Your drawing in the running drawing round (ADR 0007). Held until the gallery. */
+  async uploadDrawing(tokenHash: string, body: ArrayBuffer): Promise<UploadResult> {
+    const problem = this.core?.canSubmitDrawing(tokenHash);
+    if (problem) return { ok: false, status: ERROR_STATUS[problem] ?? 400, error: problem };
+    return this.storeImage(body, LIMITS.drawingMaxBytes, (file, core) => core.submitDrawing(tokenHash, file));
   }
 
   /**

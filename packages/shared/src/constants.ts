@@ -27,6 +27,10 @@ export const LIMITS = {
   maxRounds: 5,
   /** Custom prompts typed by the host. */
   promptMaxLength: 280,
+  /** Drawings are exported as a square JPEG of this size (ADR 0007 §2). */
+  drawingSizePx: 768,
+  /** Max upload size for a drawing. */
+  drawingMaxBytes: 512 * 1024,
 } as const;
 
 /** Persona card/avatar background colors (the bold flat backgrounds of the profile card). */
@@ -68,6 +72,17 @@ export const TIMER_OPTIONS = {
   autoPromptMinutes: [null, 3, 5, 10],
 } as const;
 
+/** Drawing round options (ADR 0007 §1a). */
+export const DRAWING_OPTIONS = {
+  /** Time to draw, in seconds. */
+  seconds: [60, 90, 120],
+  /** How far into a round's chat stage a scheduled drawing round starts, in minutes. */
+  startMinutes: [1, 2, 3, 5],
+} as const;
+
+/** Which rounds get a scheduled drawing round: a round number, or "final" (whichever round is final). */
+export type DrawingRound = number | "final";
+
 export const DEFAULT_SETTINGS = {
   typingIndicators: true,
   allowKickInGame: true,
@@ -77,6 +92,10 @@ export const DEFAULT_SETTINGS = {
   roundTimerMinutes: null,
   voteTimerMinutes: null,
   autoPromptMinutes: null,
+  /** Scheduled drawing rounds (ADR 0007 §1a, owner Q3): one in the final round. */
+  drawingRounds: ["final"] as DrawingRound[],
+  drawingStartMinutes: 2,
+  drawingSeconds: 90,
 } as const;
 
 /** Automatic steps after a vote closes (ADR 0004 §4, owner answers Q2/Q3). */
@@ -85,6 +104,11 @@ export const FLOW = {
   intermissionMs: 15_000,
   /** Drumroll after the final vote before the reveal starts by itself. */
   drumrollMs: 5_000,
+  /**
+   * Drawings still accepted this long after a drawing round's deadline, so a drawing
+   * auto-sent at the buzzer (ADR 0007 §2) arrives in time.
+   */
+  drawingGraceMs: 4_000,
 } as const;
 
 /** Points (ADR 0003 §5). Tune after playtests. */

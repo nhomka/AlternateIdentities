@@ -1,4 +1,4 @@
-import { LIMITS, type RoomSettings, TIMER_OPTIONS } from "@ai/shared";
+import { DRAWING_OPTIONS, type DrawingRound, LIMITS, type RoomSettings, TIMER_OPTIONS } from "@ai/shared";
 import { useRoom } from "../lib/roomStore";
 import styles from "./HostSettings.module.css";
 import { Toggle } from "./Toggle";
@@ -47,6 +47,7 @@ export function HostSettings({ settings, editable }: { settings: RoomSettings; e
           onChange={(v) => send({ type: "updateSettings", autoPromptMinutes: v })}
         />
       </div>
+      <DrawingSchedule settings={settings} editable={editable} />
       <Toggle
         label="Show vote results to everyone"
         hint="After each vote, post how many people identified each persona (never who voted for whom). Off: everyone only sees their own score."
@@ -104,5 +105,67 @@ function Choice({ label, hint, value, options, disabled, onChange }: ChoiceProps
       </select>
       <span className={styles.hint}>{hint}</span>
     </label>
+  );
+}
+
+/**
+ * Which rounds get a drawing round by themselves, when, and for how long (ADR 0007 §1a).
+ * Chips for each round before the last, plus "Final" (which follows the round that's actually final).
+ */
+function DrawingSchedule({ settings, editable }: { settings: RoomSettings; editable: boolean }) {
+  const send = useRoom((s) => s.send);
+  const chosen = settings.drawingRounds;
+  const chips: DrawingRound[] = [
+    ...Array.from({ length: Math.max(0, settings.rounds - 1) }, (_, i) => i + 1),
+    "final",
+  ];
+  const toggle = (r: DrawingRound) =>
+    send({
+      type: "updateSettings",
+      drawingRounds: chosen.includes(r) ? chosen.filter((x) => x !== r) : [...chosen, r],
+    });
+  const active = chips.some((r) => chosen.includes(r));
+
+  return (
+    <fieldset className={styles.schedule} disabled={!editable}>
+      <legend className={styles.label}>Drawing rounds</legend>
+      <span className={styles.hint}>
+        Everyone draws for a prompt; the drawings go up in General together. The host can also start one any
+        time.
+      </span>
+      <div className={styles.chips}>
+        {chips.map((r) => (
+          <button
+            key={r}
+            type="button"
+            aria-pressed={chosen.includes(r)}
+            className={`${styles.chip} ${chosen.includes(r) ? styles.chipOn : ""}`}
+            onClick={() => toggle(r)}
+          >
+            {r === "final" ? "Final round" : `Round ${r}`}
+          </button>
+        ))}
+      </div>
+      {active && (
+        <div className={styles.grid}>
+          <Choice
+            label="Starts"
+            hint="Minutes into the round's chat."
+            value={settings.drawingStartMinutes}
+            options={DRAWING_OPTIONS.startMinutes.map((m) => [m, `After ${m} min`])}
+            disabled={!editable}
+            onChange={(v) => v !== null && send({ type: "updateSettings", drawingStartMinutes: v })}
+          />
+          <Choice
+            label="Time to draw"
+            hint="How long everyone gets."
+            value={settings.drawingSeconds}
+            options={DRAWING_OPTIONS.seconds.map((s) => [s, `${s} seconds`])}
+            disabled={!editable}
+            onChange={(v) => v !== null && send({ type: "updateSettings", drawingSeconds: v })}
+          />
+        </div>
+      )}
+    </fieldset>
   );
 }
