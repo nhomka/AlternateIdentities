@@ -21,6 +21,16 @@
   --bubble-text: #1a1a1a;
   --bubble-name: #1f7f7a;
   /* Persona bubbles get their own --tint and --ink from PERSONA_BUBBLES (ADR 0006 §4). */
+  /* Sketch pad inks (ADR 0007 §2). Must match SKETCH_COLORS in src/lib/sketch.ts (checked by sketch.test.ts). */
+  --sketch-ink: #1a1a1a;
+  --sketch-plum: #5b2a52;
+  --sketch-teal: #1f7f7a;
+  --sketch-pink: #e0739f;
+  --sketch-red: #d9473a;
+  --sketch-orange: #ec8a2e;
+  --sketch-yellow: #f2c84b;
+  --sketch-blue: #3a6fd9;
+  --paper: #ffffff;
 
   --font-display: "Bricolage Grotesque", system-ui, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;

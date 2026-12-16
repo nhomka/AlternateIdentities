@@ -8,14 +8,18 @@ interface Props {
   takeover: Takeover;
   personas: Map<string, PublicPersona>;
   onClose: () => void;
+  /** Drawing rounds: open the sketch pad. */
+  onOpenPad: () => void;
 }
 
 /** A big announcement from the Host: the vote opened, or your results. Prompts and new rounds are banners. */
-export function TakeoverCard({ takeover: t, personas, onClose }: Props) {
+export function TakeoverCard({ takeover: t, personas, onClose, onOpenPad }: Props) {
   let kicker: string;
   let title: string;
   let body: React.ReactNode = null;
   let action = "Got it";
+  let onAction = onClose;
+  let secondary: string | null = null;
 
   switch (t.kind) {
     case "voteOpened":
@@ -68,8 +72,23 @@ export function TakeoverCard({ takeover: t, personas, onClose }: Props) {
         </>
       );
       break;
+    case "drawingStarted":
+      kicker = "Drawing round";
+      title = t.prompt;
+      body = (
+        <p className={styles.cardHint}>
+          Only you see your drawing until time's up. Then they all go up in General at once. Chat stays open.
+        </p>
+      );
+      action = "Start drawing";
+      onAction = () => {
+        onClose();
+        onOpenPad();
+      };
+      secondary = "Not now";
+      break;
     default:
-      // Prompts and new rounds are banners (Banner.tsx), never cards.
+      // Prompts, new rounds and the gallery are banners (Banner.tsx), never cards.
       return null;
   }
 
@@ -80,7 +99,12 @@ export function TakeoverCard({ takeover: t, personas, onClose }: Props) {
         <h2 className={styles.cardTitle}>{title}</h2>
         {body}
         <div className={styles.cardActions}>
-          <Button size="lg" onClick={onClose}>
+          {secondary && (
+            <Button size="lg" variant="ghost" onClick={onClose}>
+              {secondary}
+            </Button>
+          )}
+          <Button size="lg" onClick={onAction}>
             {action}
           </Button>
         </div>

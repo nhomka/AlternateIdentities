@@ -66,6 +66,8 @@ interface RoomStore {
   /** Your own ballot for the current round, as the server holds it (null = not voted yet). */
   /** Your ballot, or your saved picks (`submitted: false`) for the current vote (ADR 0005). */
   myVote: { round: number; guesses: Ballot; submitted: boolean } | null;
+  /** The URL of the drawing you sent in the running drawing round (only ever your own). */
+  myDrawingUrl: string | null;
   /** Announcement cards waiting to be shown, oldest first (vote opened, your results). */
   takeovers: Takeover[];
   /**
@@ -139,6 +141,7 @@ const emptyChat = {
   unread: {} as Record<string, number>,
   activeChannelId: null as string | null,
   myVote: null as { round: number; guesses: Ballot; submitted: boolean } | null,
+  myDrawingUrl: null as string | null,
   takeovers: [] as Takeover[],
   banner: null as { id: number; takeover: Takeover } | null,
   reveal: null as RevealData | null,
@@ -202,6 +205,8 @@ export const useRoom = create<RoomStore>((set, get) => ({
           // A ballot belongs to one round's vote: drop it once that vote is over.
           const vote = get().myVote;
           if (vote && (!g || g.round !== vote.round || g.stage !== "voting")) set({ myVote: null });
+          // Your drawing belongs to one drawing round: drop it once that round is over.
+          if (get().myDrawingUrl && !g?.minigame) set({ myDrawingUrl: null });
           // Banners (prompts, round starts) belong to the chat stage: drop one once chat closes.
           if (get().banner && g?.stage !== "chat") set({ banner: null });
           set({
@@ -284,8 +289,15 @@ export const useRoom = create<RoomStore>((set, get) => ({
             myVote: msg.guesses ? { round: msg.round, guesses: msg.guesses, submitted: msg.submitted } : null,
           });
           break;
+        case "myDrawing":
+          set({ myDrawingUrl: msg.url });
+          break;
         case "takeover":
-          if (msg.takeover.kind === "prompt" || msg.takeover.kind === "roundStarted") {
+          if (
+            msg.takeover.kind === "prompt" ||
+            msg.takeover.kind === "roundStarted" ||
+            msg.takeover.kind === "gallery"
+          ) {
             const takeover = msg.takeover;
             set((s) => ({ banner: { id: (s.banner?.id ?? 0) + 1, takeover } }));
           } else {
