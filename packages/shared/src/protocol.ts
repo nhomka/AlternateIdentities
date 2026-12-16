@@ -12,7 +12,7 @@
  * which is announced to everyone).
  */
 import { z } from "zod";
-import { LIMITS, PERSONA_COLORS, TIMER_OPTIONS } from "./constants";
+import { DRAWING_OPTIONS, type DrawingRound, LIMITS, PERSONA_COLORS, TIMER_OPTIONS } from "./constants";
 import type { Ballot, PlayerScore } from "./scoring";
 
 // ---------- Client → server ----------
@@ -27,6 +27,7 @@ const timer = (options: readonly (number | null)[]) =>
     .union([z.null(), z.number()])
     .refine((v) => options.includes(v))
     .optional();
+const oneOf = (options: readonly number[]) => z.number().refine((v) => options.includes(v));
 const optionalText = (max: number) =>
   z
     .string()
@@ -73,6 +74,13 @@ export const ClientMessage = z.discriminatedUnion("type", [
     roundTimerMinutes: timer(TIMER_OPTIONS.roundTimerMinutes),
     voteTimerMinutes: timer(TIMER_OPTIONS.voteTimerMinutes),
     autoPromptMinutes: timer(TIMER_OPTIONS.autoPromptMinutes),
+    drawingRounds: z
+      .array(z.union([z.literal("final"), z.number().int().min(1).max(LIMITS.maxRounds)]))
+      .max(LIMITS.maxRounds + 1)
+      .refine((r) => new Set(r).size === r.length)
+      .optional(),
+    drawingStartMinutes: oneOf(DRAWING_OPTIONS.startMinutes).optional(),
+    drawingSeconds: oneOf(DRAWING_OPTIONS.seconds).optional(),
   }),
   /** Host: lobby → setup. */
   z.object({ type: z.literal("startGame") }),
@@ -124,6 +132,21 @@ export const ClientMessage = z.discriminatedUnion("type", [
       .optional(),
   }),
   /**
+   * Host: start a drawing round (ADR 0007): a library prompt, custom text, or (neither) a random
+   * one. Drawings are sent over HTTP (POST /api/rooms/:code/drawing), not on the socket.
+   */
+  z.object({
+    type: z.literal("startDrawing"),
+    promptId: id.optional(),
+    text: z
+      .string()
+      .max(LIMITS.promptMaxLength * 4)
+      .optional(),
+    seconds: oneOf(DRAWING_OPTIONS.seconds),
+  }),
+  /** Host: end the running minigame now (late drawings get the usual grace period). */
+  z.object({ type: z.literal("endMinigame") }),
+  /**
    * Your picks so far (may be incomplete), saved as you make them. If the vote closes before
    * you submit, these count (ADR 0005). Never shared with anyone else.
    */
@@ -161,6 +184,23 @@ export interface RoomSettings {
   voteTimerMinutes: number | null;
   /** Send a random prompt this often during the chat stage. null = off. */
   autoPromptMinutes: number | null;
+  /** Rounds that get a drawing round by themselves (ADR 0007 §1a). Empty = host starts them by hand. */
+  drawingRounds: DrawingRound[];
+  /** Minutes into a round's chat stage when its scheduled drawing round starts. */
+  drawingStartMinutes: number;
+  /** Time to draw in a scheduled drawing round, in seconds. */
+  drawingSeconds: number;
+}
+
+/** A running minigame (ADR 0007). Identical for everyone: counts only, never who. */
+export interface MinigameStatus {
+  kind: "drawing";
+  prompt: string;
+  /** Server time when drawing stops. */
+  endsAt: number;
+  /** How many have sent a drawing, out of how many can. */
+  doneCount: number;
+  eligibleCount: number;
 }
 
 /** The game's progress. Identical for everyone. */
@@ -179,6 +219,10 @@ export interface GameStatus {
   /** While voting: how many have submitted, out of how many can vote. A count only, never who. */
   votedCount: number;
   eligibleCount: number;
+  /** The running minigame, if any. */
+  minigame: MinigameStatus | null;
+  /** Chat stage: server time when this round's scheduled drawing round starts, or null. */
+  nextDrawingAt: number | null;
 }
 
 /** A real player as everyone in the room sees them. */
@@ -245,7 +289,7 @@ export interface Channel {
 export type MessageSender = { personaId: string } | { host: true };
 
 /** Why the Host posted a message (for styling). */
-export type HostTag = "prompt" | "round" | "vote" | "results" | "removed" | "end";
+export type HostTag = "prompt" | "round" | "vote" | "results" | "removed" | "end" | "drawing";
 
 export interface ChatMessage {
   id: string;
@@ -288,7 +332,10 @@ export type ErrorCode =
   | "read_only"
   | "wrong_stage"
   | "invalid_vote"
-  | "invalid_prompt";
+  | "invalid_prompt"
+  | "minigame_running"
+  | "no_minigame"
+  | "drawing_closed";
 
 /** A full-screen announcement card (ADR 0003 §6). Also kept as a Host message in chat. */
 export type Takeover =
@@ -308,7 +355,11 @@ export type Takeover =
       /** Only if the room shows public results. */
       summary: Array<{ personaId: string; identifiedBy: number; of: number }> | null;
     }
-  | { kind: "roundStarted"; round: number; totalRounds: number; final: boolean };
+  | { kind: "roundStarted"; round: number; totalRounds: number; final: boolean }
+  /** A drawing round began (a card with a button that opens the sketch pad). */
+  | { kind: "drawingStarted"; prompt: string; endsAt: number }
+  /** The drawings are up in General (a banner). */
+  | { kind: "gallery"; prompt: string; count: number };
 
 /** Everything that becomes public at the end (phase `finished` only). */
 export interface RevealData {
@@ -351,6 +402,8 @@ export type ServerMessage =
    */
   | { type: "myVote"; round: number; guesses: Ballot | null; submitted: boolean }
   | { type: "takeover"; takeover: Takeover }
+  /** Your own drawing in the running drawing round (on send and on reconnect). Never anyone else's. */
+  | { type: "myDrawing"; url: string }
   /** The end of the game: on reveal, and on connect once finished. */
   | { type: "reveal"; reveal: RevealData }
   | { type: "error"; code: ErrorCode; message: string }

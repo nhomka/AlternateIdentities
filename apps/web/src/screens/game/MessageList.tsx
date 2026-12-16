@@ -15,6 +15,7 @@ const HOST_LABEL: Record<HostTag, string> = {
   results: "Results",
   removed: "Host",
   end: "Game over",
+  drawing: "Drawing",
 };
 
 interface Props {

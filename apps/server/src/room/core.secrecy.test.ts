@@ -5,7 +5,7 @@
  *
  * The secrets: which player owns which persona, and (until the reveal) how each
  * player voted and scored. Allowed exceptions:
- *  - a player may learn their OWN persona, ballot and score;
+ *  - a player may learn their OWN persona, ballot, score and (before the gallery) drawing;
  *  - everyone learns the pairing of a player the host removed during play (announced);
  *  - everything is revealed once the game is finished.
  */
@@ -53,8 +53,26 @@ function revealAt(conn: FakeConn): number {
 const beforeReveal = (conn: FakeConn) => conn.inbox.slice(0, revealAt(conn));
 
 /**
+ * Checks a drawing round's gallery as one player received it: every drawing at once, in
+ * persona-name order (never send order), all with one timestamp. Returns a problem, or null.
+ */
+function galleryProblem(
+  gallery: Array<{ personaName: string; at: number }>,
+  sendOrder: string[],
+): string | null {
+  const names = gallery.map((g) => g.personaName);
+  const byName = [...names].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  if (names.join("|") !== byName.join("|")) return `gallery not in name order: ${names.join(", ")}`;
+  if (new Set(gallery.map((g) => g.at)).size > 1) return "gallery timestamps differ";
+  if (sendOrder.length > 1 && names.join("|") === sendOrder.join("|") && byName.join("|") !== names.join("|"))
+    return "gallery follows send order";
+  return null;
+}
+
+/**
  * A 5-player, 2-round game with public results: setup, general + side chats, images, typing,
- * reconnects, prompts, a kick during the first vote, both votes and the reveal.
+ * reconnects, prompts, a drawing round (with a resend and a reconnect), a kick during the first
+ * vote, both votes and the reveal.
  */
 function scriptedGame() {
   const h = new Harness("tok-host");
@@ -148,6 +166,35 @@ function scriptedGame() {
   h.send(host, { type: "sendPrompt" });
   h.send(host, { type: "sendPrompt", text: "Describe your morning" });
   checkpoint();
+
+  // A drawing round (ADR 0007), sent in an order that is not name order, with a resend and a
+  // reconnect; Cai never sends one. The host ends it early, late drawings get the grace period.
+  h.send(host, { type: "startDrawing", seconds: 90 });
+  checkpoint();
+  const drawingSends: Array<[Seat, string]> = [
+    [seats[3] as Seat, "draw-dee-1.jpg"],
+    [seats[0] as Seat, "draw-hana-1.jpg"],
+    [seats[3] as Seat, "draw-dee-2.jpg"], // Dee redraws: only the second one counts
+    [seats[1] as Seat, "draw-ben-1.jpg"],
+  ];
+  for (const [s, file] of drawingSends) {
+    const r = h.core.submitDrawing(s.token, file);
+    if (!r.ok) throw new Error(r.code);
+    h.apply(r.fx);
+    h.clock += 1500;
+  }
+  checkpoint();
+  h.disconnect(seats[1]?.conn as FakeConn);
+  (seats[1] as Seat).conn = h.connect("tok-ben-1");
+  h.send(host, { type: "endMinigame" });
+  checkpoint();
+  const late = h.core.submitDrawing("tok-eli-4", "draw-eli-1.jpg"); // auto-sent at the buzzer
+  if (late.ok) h.apply(late.fx); // everyone else has sent, Cai hasn't: still waiting
+  h.clock += 5000;
+  h.apply(h.core.tick()); // grace over: the gallery goes up
+  checkpoint();
+  const drawingSendOrder = ["graNma sWeetie", "Jack Stryker", "Steven", "Ben"];
+  const galleryConns = new Map(seats.map((s) => [s, s.conn])); // later reconnects replace seat.conn
   h.send(host, { type: "startVote" });
   vote(seats[0] as Seat, false);
   vote(seats[1] as Seat, true);
@@ -177,7 +224,19 @@ function scriptedGame() {
   h.send(host, { type: "reveal" });
   checkpoint();
 
-  return { h, seats, general, side1, side2, removed, submitted, checkpoints };
+  return {
+    h,
+    seats,
+    general,
+    side1,
+    side2,
+    removed,
+    submitted,
+    checkpoints,
+    drawingSends,
+    drawingSendOrder,
+    galleryConns,
+  };
 }
 
 describe("secrecy", () => {
@@ -270,6 +329,71 @@ describe("secrecy", () => {
       expect(reveals[0]?.reveal.rounds).toHaveLength(2);
     }
     expect(h.core.state.phase).toBe("finished");
+  });
+
+  it("keeps each drawing with its sender until the gallery, then posts them all at once in name order", () => {
+    const { seats, drawingSends, drawingSendOrder, general, galleryConns } = scriptedGame();
+    const files = [...drawingSends.map(([, f]) => f), "draw-eli-1.jpg"];
+    const ownerOf = new Map<string, Seat>([
+      ...drawingSends.map(([s, f]) => [f, s] as [string, Seat]),
+      ["draw-eli-1.jpg", seats[4] as Seat],
+    ]);
+    const names = new Map(seats.map((s) => [s.personaId, s.personaName]));
+    for (const s of seats) {
+      const conn = galleryConns.get(s) as FakeConn;
+      const galleryAt = conn.inbox.findIndex(
+        (m) => m.type === "message" && m.message.tag === "drawing" && !!m.message.text?.startsWith("Gallery"),
+      );
+      expect(galleryAt, `${s.personaName} got no gallery`).toBeGreaterThan(-1);
+      const before = JSON.stringify(conn.inbox.slice(0, galleryAt));
+      for (const f of files) {
+        if (ownerOf.get(f) === s) continue;
+        expect(before, `${s.personaName} saw ${f} early`).not.toContain(f);
+      }
+      // Your own drawing comes back to you only as myDrawing.
+      for (const m of Harness.of(conn, "myDrawing")) {
+        expect(ownerOf.get(m.url.split("/").pop() as string)).toBe(s);
+      }
+      const gallery = conn.inbox
+        .slice(galleryAt + 1)
+        .filter((m) => m.type === "message" && m.message.kind === "image" && m.message.channelId === general)
+        .map((m) => (m as Extract<ServerMessage, { type: "message" }>).message);
+      // Dee's first drawing was replaced; Cai sent nothing.
+      expect(gallery.map((m) => m.imageUrl?.split("/").pop()).sort()).toEqual(
+        ["draw-ben-1.jpg", "draw-dee-2.jpg", "draw-eli-1.jpg", "draw-hana-1.jpg"].sort(),
+      );
+      const problem = galleryProblem(
+        gallery.map((m) => ({
+          personaName: names.get((m.sender as { personaId: string }).personaId) as string,
+          at: m.at,
+        })),
+        drawingSendOrder,
+      );
+      expect(problem).toBeNull();
+    }
+  });
+
+  it("the gallery check catches a gallery in send order or with send timestamps (planted leak)", () => {
+    const sendOrder = ["graNma sWeetie", "Jack Stryker", "Steven", "Ben"];
+    expect(
+      galleryProblem(
+        sendOrder.map((personaName, i) => ({ personaName, at: 100 + i })),
+        sendOrder,
+      ),
+    ).not.toBeNull();
+    const byName = ["Ben", "graNma sWeetie", "Jack Stryker", "Steven"];
+    expect(
+      galleryProblem(
+        byName.map((personaName, i) => ({ personaName, at: 100 + i })),
+        sendOrder,
+      ),
+    ).toMatch(/timestamps/);
+    expect(
+      galleryProblem(
+        byName.map((personaName) => ({ personaName, at: 100 })),
+        sendOrder,
+      ),
+    ).toBeNull();
   });
 
   it("tells each player only their own persona", () => {
@@ -370,6 +494,9 @@ describe("secrecy", () => {
         "roundTimerMinutes",
         "voteTimerMinutes",
         "autoPromptMinutes",
+        "drawingRounds",
+        "drawingStartMinutes",
+        "drawingSeconds",
       ].sort(),
     );
     expect(Object.keys(room.game ?? {}).sort()).toEqual(
@@ -383,6 +510,8 @@ describe("secrecy", () => {
         "advanceAt",
         "votedCount",
         "eligibleCount",
+        "minigame",
+        "nextDrawingAt",
       ].sort(),
     );
     expect(Object.keys(room.players[0] ?? {}).sort()).toEqual(["avatarUrl", "id", "isHost", "name"]);

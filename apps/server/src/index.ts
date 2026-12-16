@@ -7,6 +7,7 @@
  *   POST /api/rooms/:code/avatar                  real profile photo (lobby)
  *   POST /api/rooms/:code/persona-avatar          persona photo (setup)
  *   POST /api/rooms/:code/channels/:id/images     image message (playing)
+ *   POST /api/rooms/:code/drawing                 your drawing in a drawing round (playing)
  *     (uploads: Authorization: Bearer <device token>, body: image/jpeg)
  *   GET  /media/:code/:file         serve an uploaded image
  *   WS   /parties/room/:code        the room's realtime connection (?token=<device token>)
@@ -36,7 +37,7 @@ export default {
     }
 
     const roomMatch = path.match(
-      /^\/api\/rooms\/([A-Za-z]+)(?:\/(avatar|persona-avatar|channels\/([A-Za-z0-9_-]{1,64})\/images))?$/,
+      /^\/api\/rooms\/([A-Za-z]+)(?:\/(avatar|persona-avatar|drawing|channels\/([A-Za-z0-9_-]{1,64})\/images))?$/,
     );
     if (roomMatch) {
       const code = normalizeRoomCode(roomMatch[1] ?? "");
@@ -56,6 +57,8 @@ export default {
       if (action === "persona-avatar") {
         return upload(request, LIMITS.avatarMaxBytes, (t, b) => stub.uploadPersonaAvatar(t, b));
       }
+      if (action === "drawing")
+        return upload(request, LIMITS.drawingMaxBytes, (t, b) => stub.uploadDrawing(t, b));
       const channelId = roomMatch[3] as string;
       return upload(request, LIMITS.chatImageMaxBytes, (t, b) => stub.uploadChatImage(t, channelId, b));
     }
