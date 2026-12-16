@@ -1,6 +1,6 @@
 # ADR 0007: The drawing round, the first minigame (Milestone 7)
 
-- **Status:** Proposed (owner answered Q1–Q4 on 2026-12-16; answers recorded below)
+- **Status:** Accepted (2026-12-16; owner answered Q1–Q4, recorded below; implemented in PR #39)
 - **Date:** 2026-12-16
 - **Deciders:** project owner (review/approve), Claude (author)
 - **Builds on:** ADR 0001 (canvas + `perfect-freehand`, media through the Worker), ADR 0002 (image messages, the JPEG sanitizer), ADR 0003 (stages, timers, Host channel, takeovers, the "plugin shape" note), ADR 0006 (Whomst look)
@@ -54,7 +54,7 @@ A new component, `SketchPad`, built on an HTML canvas with pointer events and [`
 
 - **Canvas:** square, white paper, exported at **768 × 768 px**. On phones the pad is a full-screen sheet with the canvas at full width; on desktop it's a modal.
 - **Tools** (bottom bar on phones, side on desktop):
-  - **8 ink colors**: ink black, plum, mint, pink, plus four brights (red, orange, yellow, blue) so people can actually draw a sunset. They're new `--sketch-*` tokens, not raw colors in components.
+  - **8 ink colors**: ink black, plum, teal, pink, plus four brights (red, orange, yellow, blue) so people can actually draw a sunset. They're new `--sketch-*` tokens, not raw colors in components.
   - **3 brush sizes** (fine, medium, bold).
   - **Eraser** (draws in paper white, same sizes).
   - **Undo**, and **Clear** (with `askConfirm()`).
@@ -128,16 +128,16 @@ Sending a drawing is the HTTP upload above, not a socket message.
 
 **Prompts:** about 30 original drawing prompts in `packages/shared/src/drawingPrompts.ts`, written so the answer says something about the persona: "Draw your persona's dream house", "Draw what's in your persona's fridge", "Draw your persona's worst haircut", "Draw your persona's pet (real or imagined)", "Draw your persona at their job". No show references.
 
-**Room settings:** the three drawing-schedule settings in §1a. State v6 also adds `game.nextDrawingAt` and `game.scheduledDrawingDone` (so a round's scheduled drawing runs once).
+**Room settings:** the three drawing-schedule settings in §1a. State v6 also adds `game.nextDrawingAt` (cleared once a round's scheduled drawing starts, so it runs once; a round scheduled by number is never rescheduled by `endGame`).
 
 ### 6. UI summary
 
 - **Lobby/setup settings:** a "Drawing rounds" group: round chips + Final, start minute, time to draw.
 - **Host panel:** a "Drawing round" block under prompts during chat: prompt picker (same shape as the prompt picker), 60/90/120 s choice, **Start drawing**. While running: "3 of 5 sent", time left, **End drawing**.
 - **Game bar:** the drawing status line with **Open pad** for everyone.
-- **Takeover:** `drawingStarted` card in the Whomst style: Bricolage display line in sentence case, the prompt, a big mint **Start drawing** button, and "Not now" (the pad is always one tap away in the game bar).
-- **Sketch pad:** described in §2. Plum frame around white paper; selected tool gets the mint ring.
-- **Gallery:** image messages in General, which already open full size when tapped. Drawings get a slightly larger thumbnail than photos.
+- **Takeover:** `drawingStarted` card in the Whomst style: Bricolage display line in sentence case, the prompt, a big accent **Start drawing** button, and "Not now" (the pad is always one tap away in the game bar).
+- **Sketch pad:** described in §2. White paper on the dark surface; the selected tool gets the accent ring. (The app still uses the Ember & Teal tokens, so "accent" is teal for now.)
+- **Gallery:** image messages in General, which already open full size when tapped.
 
 ### 7. Out of scope (later, if playtests want them)
 
