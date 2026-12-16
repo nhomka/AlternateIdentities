@@ -59,12 +59,12 @@ A new component, `SketchPad`, built on an HTML canvas with pointer events and [`
 
 Secrecy rules for this milestone (enforced and tested, extending `core.secrecy.test.ts`):
 
-| Data                           | Who receives it                  | When                    |
-| ------------------------------ | -------------------------------- | ----------------------- |
-| the prompt and the deadline    | everyone                         | when the round starts   |
-| "k of n sent"                  | everyone, as a count only        | while drawing           |
-| your own drawing's URL         | only you                         | after you send          |
-| every drawing, under a persona | everyone (in General)            | the gallery, all at once |
+| Data                           | Who receives it           | When                     |
+| ------------------------------ | ------------------------- | ------------------------ |
+| the prompt and the deadline    | everyone                  | when the round starts    |
+| "k of n sent"                  | everyone, as a count only | while drawing            |
+| your own drawing's URL         | only you                  | after you send           |
+| every drawing, under a persona | everyone (in General)     | the gallery, all at once |
 
 Tests: the host's snapshot stays byte-identical to everyone else's throughout a drawing round; no payload before the gallery contains another player's drawing URL; gallery messages arrive in name order regardless of send order and with one shared timestamp; no `ownerPlayerId` or player↔persona pair appears anywhere. A planted-leak check (posting drawings in send order) must fail the suite.
 
@@ -104,10 +104,10 @@ Submissions are keyed by **persona**, so the mapping is never needed to store or
 
 **Client → server** (Zod):
 
-| Message                                                   | Who  | When                     |
-| --------------------------------------------------------- | ---- | ------------------------ |
+| Message                                                    | Who  | When                      |
+| ---------------------------------------------------------- | ---- | ------------------------- |
 | `startDrawing { promptId? , text?, seconds: 60\|90\|120 }` | host | chat, no minigame running |
-| `endMinigame`                                             | host | a minigame is running    |
+| `endMinigame`                                              | host | a minigame is running     |
 
 Sending a drawing is the HTTP upload above, not a socket message.
 
