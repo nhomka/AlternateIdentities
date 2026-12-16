@@ -65,14 +65,16 @@ export function Landing() {
   return (
     <main className={styles.page}>
       <header className={styles.hero}>
-        <div className={styles.mark} aria-hidden="true">
-          <span className={styles.markFace} />
-          <span className={styles.markQ}>?</span>
-        </div>
-        <h1 className={styles.title}>Alternate Identities</h1>
+        {/* The wordmark (ADR 0006 §3): lowercase "whomst" and a tilted teal question mark. */}
+        <h1 className={styles.title}>
+          whomst
+          <span className={styles.titleQ} aria-hidden="true">
+            ?
+          </span>
+        </h1>
+        <p className={styles.slogan}>Everyone's someone else. But whomst?</p>
         <p className={styles.tagline}>
-          Everyone plays someone else. Chat in character, scheme in private, and figure out which of your
-          friends is behind each mask.
+          Chat in character, scheme in private, and figure out which of your friends is behind each persona.
         </p>
       </header>
 

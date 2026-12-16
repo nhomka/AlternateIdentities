@@ -20,8 +20,9 @@
   --bubble: #ecedee;
   --bubble-text: #1a1a1a;
   --bubble-name: #1f7f7a;
+  /* Persona bubbles get their own --tint and --ink from PERSONA_BUBBLES (ADR 0006 §4). */
 
-  --font-display: "Oswald", "Arial Narrow", sans-serif;
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
 
   --radius-pill: 999px;

@@ -133,7 +133,7 @@ export function Setup() {
     <div className={styles.layout}>
       <header className={styles.intro}>
         <p className={styles.eyebrow}>Room {room.code} · Setup</p>
-        <h1 className={styles.title}>Create your alternate identity</h1>
+        <h1 className={styles.title}>Create your persona</h1>
         <p className={styles.dim}>
           Nobody will know this is you. Everyone sees every persona at the same time once the game begins.
         </p>
@@ -254,6 +254,7 @@ export function Setup() {
           persona={form}
           avatarUrl={draft?.avatarUrl ?? null}
           seed={draft?.id ?? "draft"}
+          serial={null}
           compact
         />
 

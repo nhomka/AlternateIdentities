@@ -43,6 +43,24 @@ export const PERSONA_COLORS = [
   "#4a4a4a",
 ] as const;
 
+/**
+ * Chat bubble colors per persona color (ADR 0006 §4): `tint` is about 12% of the color mixed into
+ * off-white #f7f4f0, `ink` (the sender name) is the color darkened to at least 5:1 on its tint.
+ * Precomputed, and checked by `constants.test.ts`.
+ */
+export const PERSONA_BUBBLES: Record<(typeof PERSONA_COLORS)[number], { tint: string; ink: string }> = {
+  "#d9a43a": { tint: "#f3eada", ink: "#7c5d21" },
+  "#1f7f7a": { tint: "#dde6e2", ink: "#1a6965" },
+  "#c2476b": { tint: "#f1dfe0", ink: "#9f3a58" },
+  "#5b7fd1": { tint: "#e4e6ec", ink: "#435e9b" },
+  "#7aa64a": { tint: "#e8ebdc", ink: "#4e6a2f" },
+  "#d9673a": { tint: "#f3e3da", ink: "#9a4929" },
+  "#8a5bd1": { tint: "#eae2ec", ink: "#714bab" },
+  "#3aa0d9": { tint: "#e0eaed", ink: "#25668b" },
+  "#e2c4a8": { tint: "#f4eee7", ink: "#716254" },
+  "#4a4a4a": { tint: "#e2e0dc", ink: "#4a4a4a" },
+};
+
 /** Allowed values for the timer settings, in minutes (null = off). */
 export const TIMER_OPTIONS = {
   roundTimerMinutes: [null, 5, 10, 15, 20],

@@ -1,6 +1,6 @@
 # ADR 0006: Whomst name and visual identity (Milestone 6)
 
-- **Status:** Proposed
+- **Status:** Accepted (implemented in Milestone 6)
 - **Date:** 2026-12-15
 - **Deciders:** project owner (review/approve), Claude (author)
 - **Builds on:** ADR 0002 (personas, chat, secrecy), ADR 0003 (vote and reveal), ADR 0005 (saved picks)
@@ -24,7 +24,7 @@ In a brainstorming thread the owner decided:
 
 This milestone changes only the web client. **No protocol, server or scoring changes.** It touches secrecy in one place (card serial numbers, §5).
 
-## Decision (proposed)
+## Decision
 
 ### 1. Name and voice
 

@@ -3,6 +3,10 @@ import { CREATE_CODE, confirmDialog, createRoom, joinAs, makeJpeg, newPlayer } f
 
 test("host creates a room and friends join by code and by link", async ({ browser }) => {
   const host = await newPlayer(browser);
+  await host.goto("/");
+  await expect(host).toHaveTitle("Whomst");
+  await expect(host.getByRole("heading", { level: 1 })).toHaveText("whomst?");
+  await expect(host.getByText("Everyone's someone else. But whomst?")).toBeVisible();
   const code = await createRoom(host);
   const photo = await makeJpeg(host, "#d9a43a");
   await joinAs(host, "Hana", photo);

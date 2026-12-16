@@ -1,0 +1,324 @@
+/* The pin-a-friend vote board (ADR 0006 §6). */
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: var(--space-5);
+}
+
+.header {
+  order: -2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.kicker {
+  margin: 0;
+  color: var(--label);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(26px, 5vw, 40px);
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+
+.headerSide {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.counter {
+  color: var(--text-dim);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- the tray of friends ---------- */
+
+.tray {
+  order: -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+.trayHint {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 14px;
+}
+
+.friends {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: 6px 16px 6px 6px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  cursor: grab;
+  transition:
+    transform 0.15s ease,
+    opacity 0.15s ease,
+    background 0.15s ease;
+}
+
+.chip:hover {
+  background: var(--surface-hover);
+}
+
+.chipName {
+  font-weight: 600;
+}
+
+/* Already pinned somewhere: dimmed, but still tappable to move them. */
+.chipUsed {
+  opacity: 0.45;
+}
+
+/* The friend you're holding: lifted, tilted and in the accent color. The only tilted chip. */
+.chipHeld,
+.chipHeld:hover {
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  transform: translateY(-3px) rotate(-2deg);
+}
+
+/* ---------- persona cards ---------- */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-3);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow:
+    inset 0 4px 0 var(--persona),
+    inset 0 0 0 1px var(--rule);
+}
+
+.cardTarget {
+  box-shadow:
+    inset 0 4px 0 var(--persona),
+    inset 0 0 0 2px var(--accent-hover);
+}
+
+.cardOver {
+  background: var(--surface-2);
+}
+
+.serial {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  color: var(--label);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+}
+
+.personaName {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 19px;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 46px;
+  margin-top: var(--space-2);
+  padding: 6px 12px;
+  border: 2px dashed var(--rule);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.slot:hover {
+  border-color: var(--label);
+  color: var(--text);
+}
+
+.cardTarget .slot {
+  border-color: var(--accent-hover);
+  color: var(--good);
+}
+
+/* A placed pin sits level: an off-white chip with a small pin dot. */
+.slotPinned,
+.slotPinned:hover {
+  justify-content: flex-start;
+  padding: 6px 14px 6px 6px;
+  border: none;
+  background: var(--text);
+  color: var(--bubble-text);
+  cursor: grab;
+}
+
+.cardTarget .slotPinned {
+  box-shadow: 0 0 0 2px var(--accent-hover);
+  color: var(--bubble-text);
+}
+
+.pinDot {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+  background: var(--label-strong);
+  box-shadow: 0 0 0 2px var(--bg-0);
+}
+
+.slotName {
+  font-weight: 600;
+  text-align: left;
+}
+
+/* ---------- footer ---------- */
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.status {
+  flex: 1 1 280px;
+  margin: 0;
+  color: var(--text-dim);
+}
+
+.progress {
+  margin: 0;
+  color: var(--text-dim);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip {
+    transition: none;
+  }
+}
+
+/* Phones: the personas scroll in two columns and the tray sticks to the bottom of the screen. */
+@media (max-width: 760px) {
+  .board {
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-3) 0;
+  }
+
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  .card {
+    padding: var(--space-3) var(--space-2);
+  }
+
+  .personaName {
+    font-size: 17px;
+  }
+
+  .slot {
+    font-size: 13px;
+  }
+
+  .tray {
+    order: 0;
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 0 calc(var(--space-3) * -1);
+    padding: var(--space-2) var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+    background: var(--bg-1);
+    box-shadow:
+      0 -1px 0 var(--rule),
+      0 -10px 24px rgba(0, 0, 0, 0.5);
+  }
+
+  .trayHint {
+    font-size: 13px;
+  }
+
+  .friends {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 6px 2px;
+  }
+
+  .chip {
+    flex: none;
+  }
+}
