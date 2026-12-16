@@ -123,6 +123,8 @@ test("a full game: prompts, two votes, private results, and the reveal", async (
   await expect(cai.getByLabel("Message", { exact: true })).toBeVisible();
   await expect(cai.getByTestId("game-bar")).toContainText("Final round");
   await host.getByRole("button", { name: "Start the final vote" }).click();
+  // The default schedule has a drawing round in the final round (ADR 0007): skipping it asks first.
+  await confirmDialog(host, "Start the vote");
   for (const p of pages) await takeCard(p, "voteOpened", "This vote counts double");
   await castVote(host, RIGHT.Hana);
   await castVote(ben, RIGHT.Ben);
