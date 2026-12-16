@@ -1,6 +1,6 @@
 # ADR 0007: The drawing round, the first minigame (Milestone 7)
 
-- **Status:** Proposed
+- **Status:** Proposed (owner answered Q1–Q4 on 2026-12-16; answers recorded below)
 - **Date:** 2026-12-16
 - **Deciders:** project owner (review/approve), Claude (author)
 - **Builds on:** ADR 0001 (canvas + `perfect-freehand`, media through the Worker), ADR 0002 (image messages, the JPEG sanitizer), ADR 0003 (stages, timers, Host channel, takeovers, the "plugin shape" note), ADR 0006 (Whomst look)
@@ -17,23 +17,36 @@ ADR 0003 promised that minigames would plug in without changing the core loop. T
 
 ### 1. How a drawing round fits the game
 
-A drawing round is something the **host starts during the `chat` stage**, like a prompt. It doesn't add a game stage.
+A drawing round happens **during the `chat` stage**, like a prompt. It doesn't add a game stage. It starts **by itself on a schedule** set before the game (§1a), or **by hand** from the Host panel.
 
 ```
 chat ─────────────────────────────────────────────► voting ─► results
    └─ host: "Drawing round" ─► drawing (90 s) ─► gallery posted in General
 ```
 
-1. The host opens the Host panel, picks a drawing prompt (library, shuffle, or their own text) and a time (**60, 90 or 120 s, default 90**), and presses **Start drawing**.
+1. On schedule (§1a) it starts with the room's settings. By hand, the host opens the Host panel, picks a drawing prompt (library, shuffle, or their own text) and a time (**60, 90 or 120 s, default 90**), and presses **Start drawing**.
 2. Everyone (host included) gets a takeover card: "Drawing round: _Draw your persona's dream house_", with a countdown and a **Start drawing** button that opens the sketch pad. The same prompt is posted by the Host in General, tagged `drawing`.
 3. Players draw and press **Send drawing**. They can reopen the pad and send again until time is up; the last one counts.
 4. While it runs, everyone sees the same line in the game bar: "Drawing · 1:12 · 3 of 5 sent" with an **Open pad** button. It's a count only, as with votes.
 5. It ends when **time runs out**, **everyone has sent one**, or the **host presses End drawing**.
 6. At the end, the Host posts "Gallery: _Draw your persona's dream house_" in General, then **each drawing as an image message from its persona**, all at once, **in persona-name order** (never in the order they were sent). Anyone who sent nothing is simply absent. Everyone gets a small banner "The gallery is up" (not a takeover, so it doesn't steal focus).
 
-**Chat stays open during the drawing round** (Q1). Banter while drawing is half the fun, and the round timer is short.
+**Chat stays open during the drawing round** (owner, Q1). Banter while drawing is half the fun, and the round timer is short.
 
 **One at a time.** Only one minigame can run at once. While one runs, the host can't start another or start the vote by hand (the button explains why). If the **round timer** runs out mid-drawing, the drawing ends first (gallery posted), then the vote opens. Ending the game early (`endGame`) doesn't touch a running drawing.
+
+### 1a. The drawing schedule (owner, Q3)
+
+Drawing rounds also run **automatically**, set in the lobby/setup next to the other game settings and shown read-only once play begins:
+
+- **Drawing rounds:** which game rounds get a drawing round. A row of round chips (1, 2, …, up to the round count) plus **Final**. Any combination, or none. **Default: Final only** (owner, Q3). "Final" follows the round that's actually final, so it still works when the host ends the game early (`endGame`) or changes the round count.
+- **Starts:** how far into the round's chat stage the drawing begins: **1, 2, 3 or 5 minutes, default 2**. Clamped so it always starts before the round timer would open the vote.
+- **Time to draw:** 60, 90 or 120 s, default 90.
+- The prompt is a random library prompt (no repeats).
+
+**At most one scheduled drawing per round.** The host can still start extra ones by hand. If the host presses **Start vote** before a scheduled drawing has happened, `askConfirm()` asks "This round's drawing hasn't happened yet. Skip it and start the vote?"
+
+Settings (`RoomSettings`): `drawingRounds: Array<number | "final">` (default `["final"]`), `drawingStartMinutes: 1|2|3|5` (default 2), `drawingSeconds: 60|90|120` (default 90). The scheduled start is one more deadline (`game.nextDrawingAt`) in `nextDeadline()` / `tick()`, set when a round's chat stage begins.
 
 ### 2. The sketch pad
 
@@ -115,10 +128,11 @@ Sending a drawing is the HTTP upload above, not a socket message.
 
 **Prompts:** about 30 original drawing prompts in `packages/shared/src/drawingPrompts.ts`, written so the answer says something about the persona: "Draw your persona's dream house", "Draw what's in your persona's fridge", "Draw your persona's worst haircut", "Draw your persona's pet (real or imagined)", "Draw your persona at their job". No show references.
 
-**No new room settings** in this milestone. The host chooses the time each round. An auto "one drawing per round" setting can come later if playtests want it (Q3).
+**Room settings:** the three drawing-schedule settings in §1a. State v6 also adds `game.nextDrawingAt` and `game.scheduledDrawingDone` (so a round's scheduled drawing runs once).
 
 ### 6. UI summary
 
+- **Lobby/setup settings:** a "Drawing rounds" group: round chips + Final, start minute, time to draw.
 - **Host panel:** a "Drawing round" block under prompts during chat: prompt picker (same shape as the prompt picker), 60/90/120 s choice, **Start drawing**. While running: "3 of 5 sent", time left, **End drawing**.
 - **Game bar:** the drawing status line with **Open pad** for everyone.
 - **Takeover:** `drawingStarted` card in the Whomst style: Bricolage display line in sentence case, the prompt, a big mint **Start drawing** button, and "Not now" (the pad is always one tap away in the game bar).
@@ -127,19 +141,20 @@ Sending a drawing is the HTTP upload above, not a socket message.
 
 ### 7. Out of scope (later, if playtests want them)
 
-- **Voting on drawings** ("best drawing" picks, points) (Q2).
+- **Voting on drawings** (owner, Q2: not yet).
+- **Round winners get a power** (owner idea, Q2): the winner of a vote round, and later of a drawing round, could earn a perk such as a private, mid-game **check of one guess** ("Is The Landlord really Sam? Yes/No"). It needs balancing by lobby size and its own secrecy review (it deliberately leaks one true pair to one player), so it gets its own ADR. Nothing here blocks it: drawing submissions are already per persona, so a winner can be computed later.
 - Drawing in side chats or as a chat attachment, drawn persona avatars (plan §5 later).
 - Stroke replay ("watch it being drawn"): fun, but replay speed is a timing signal, so it needs its own secrecy review.
 - More minigames on the plug-in point.
 
 ## Questions for the owner
 
-Each has a recommendation; if the PR is approved without comment, the recommendations apply.
+Answered by the owner on 2026-12-16:
 
-- **Q1. Chat during the drawing round:** open (recommended), or closed like during the vote?
-- **Q2. Voting on drawings:** leave it out for now (recommended) and see whether the group wants it, or add a quick "favorite drawing" pick with no points?
-- **Q3. Who starts it:** host only, by hand (recommended), or also an optional automatic drawing round once per round?
-- **Q4. Auto-send at the buzzer:** send an unsent drawing with strokes when time runs out (recommended), or only what players sent themselves?
+- **Q1. Chat during the drawing round:** open. ✅
+- **Q2. Voting on drawings:** not yet. Later idea: winners of vote rounds and drawing rounds earn a perk, like a mid-game check of one guess (see §7).
+- **Q3. Who starts it:** not host-only. Add a schedule setting for how many drawing rounds and when; **default: one drawing round in the final round** (§1a). The host can still start one by hand.
+- **Q4. Auto-send at the buzzer:** yes. ✅
 
 ## Alternatives considered
 
