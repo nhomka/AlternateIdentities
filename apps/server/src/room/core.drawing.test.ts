@@ -1,6 +1,7 @@
 /** The drawing round (ADR 0007): starting, sending, the gallery, timers, the schedule and kicks. */
 import { DRAWING_PROMPTS, FLOW, parseClientMessage } from "@ai/shared";
 import { describe, expect, it } from "vitest";
+import { NO_DRAWING_TEXT } from "./minigames/drawing";
 import { type FakeConn, Harness } from "./testkit";
 
 const { lastRoom, generalId, of } = Harness;
@@ -186,6 +187,34 @@ describe("timers", () => {
     expect(minigame(ben)).toBeNull();
   });
 
+  it("posts an automatic line in the gallery for anyone who sent nothing (ADR 0008 §7)", () => {
+    const { h, host, ben, all } = game();
+    h.send(host, { type: "startDrawing", text: "Draw a spoon", seconds: 60 });
+    send(h, "ben", "ben.jpg");
+    send(h, "dee", "dee.jpg");
+    h.send(host, { type: "endMinigame" });
+    h.clock += FLOW.drawingGraceMs;
+    h.apply(h.core.tick());
+    const personas = lastRoom(ben).room.personas;
+    const name = (id: string) => personas.find((p) => p.id === id)?.name;
+    for (const c of all) {
+      const msgs = generalMessages(c);
+      const gallery = msgs.slice(msgs.findIndex((m) => m.text === "Gallery: Draw a spoon") + 1);
+      // Name order, one timestamp, drawings and automatic lines together.
+      expect(
+        gallery.map((m) => [name((m.sender as { personaId: string }).personaId), m.kind, m.auto ?? false]),
+      ).toEqual([
+        ["Landlord", "image", false],
+        ["Moth", "text", true],
+        ["Static", "image", false],
+        ["Table", "text", true],
+      ]);
+      expect(gallery.filter((m) => m.auto).every((m) => m.text === NO_DRAWING_TEXT)).toBe(true);
+      expect(new Set(gallery.map((m) => m.at)).size).toBe(1);
+      expect(of(c, "takeover").at(-1)?.takeover).toMatchObject({ kind: "gallery", count: 2 });
+    }
+  });
+
   it("says so when nobody sent a drawing, without a gallery banner", () => {
     const { h, host, ben } = game();
     h.send(host, { type: "startDrawing", text: "Draw a spoon", seconds: 60 });
@@ -193,6 +222,7 @@ describe("timers", () => {
     h.clock += FLOW.drawingGraceMs;
     h.apply(h.core.tick());
     expect(generalMessages(ben).at(-1)?.text).toContain("Nobody sent a drawing");
+    expect(generalMessages(ben).some((m) => m.auto)).toBe(false);
     expect(of(ben, "takeover").some((t) => t.takeover.kind === "gallery")).toBe(false);
   });
 

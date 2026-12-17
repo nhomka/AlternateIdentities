@@ -95,6 +95,11 @@
   color: var(--text);
   font: inherit;
   cursor: grab;
+  /* Phones: a sideways swipe scrolls the tray; an upward one drags the friend (ADR 0008 §5). */
+  touch-action: pan-x;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   transition:
     transform 0.15s ease,
     opacity 0.15s ease,
@@ -115,6 +120,14 @@
 }
 
 /* The friend you're holding: lifted, tilted and in the accent color. The only tilted chip. */
+/* The lifted chip that follows the pointer while dragging. */
+.dragGhost {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  translate: -50% -60%;
+}
+
 .chipHeld,
 .chipHeld:hover {
   background: var(--accent);
@@ -300,7 +313,7 @@
     bottom: 0;
     z-index: 1;
     margin: 0 calc(var(--space-3) * -1);
-    padding: var(--space-2) var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom));
+    padding: var(--space-2) var(--space-3) var(--space-3);
     border-radius: 18px 18px 0 0;
     background: var(--bg-1);
     box-shadow:

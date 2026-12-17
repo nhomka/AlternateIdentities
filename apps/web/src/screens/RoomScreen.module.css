@@ -1,6 +1,7 @@
 .page {
   min-height: 100%;
-  padding: var(--space-6) var(--space-5);
+  padding: calc(var(--space-6) + env(safe-area-inset-top)) calc(var(--space-5) + env(safe-area-inset-right))
+    calc(var(--space-6) + env(safe-area-inset-bottom)) calc(var(--space-5) + env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
 }
@@ -42,20 +43,18 @@
 
 @media (max-width: 760px) {
   .page {
-    padding: var(--space-5) var(--space-4);
+    padding: calc(var(--space-5) + env(safe-area-inset-top)) calc(var(--space-4) + env(safe-area-inset-right))
+      calc(var(--space-5) + env(safe-area-inset-bottom)) calc(var(--space-4) + env(safe-area-inset-left));
   }
 }
 
 /* The game screen fills the viewport and scrolls inside its panes. */
 .full {
-  height: 100dvh;
+  /* --app-height: the visible height while a keyboard is open (useVisualViewportHeight, ADR 0008 §1). */
+  height: var(--app-height, 100dvh);
   min-height: 0;
-  padding: 0;
+  /* Keep everything clear of notches and gesture bars (viewport-fit=cover, ADR 0008 §6). */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
   overflow: hidden;
-}
-
-@media (max-width: 760px) {
-  .full {
-    padding: 0;
-  }
 }

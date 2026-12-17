@@ -8,6 +8,7 @@ import { PlayerPill } from "../../components/PlayerPill";
 import { ProfileCard } from "../../components/ProfileCard";
 import { personaSerial } from "../../lib/persona";
 import { useRoom, useSelf } from "../../lib/roomStore";
+import { ActivityToast } from "./ActivityToast";
 import { Banner } from "./Banner";
 import { Composer } from "./Composer";
 import { useDrawingRound } from "./drawingRound";
@@ -304,6 +305,9 @@ function ChatPane({ channel, personas, showBack, onBack, onOpenPersona }: ChatPa
     [allPending, channel.id],
   );
   const chatOpen = useChatOpen();
+  const unreadElsewhere = useRoom((s) =>
+    Object.entries(s.unread).reduce((n, [id, k]) => (id === channel.id ? n : n + k), 0),
+  );
   if (!room) return null;
 
   const title = channelTitle(channel, personas, selfPersonaId);
@@ -313,8 +317,18 @@ function ChatPane({ channel, personas, showBack, onBack, onOpenPersona }: ChatPa
     <section className={styles.chat} aria-label={title}>
       <header className={styles.chatHeader}>
         {showBack && (
-          <button type="button" className={styles.back} onClick={onBack} aria-label="Back to chats">
+          <button
+            type="button"
+            className={styles.back}
+            onClick={onBack}
+            aria-label={unreadElsewhere > 0 ? `Back to chats, ${unreadElsewhere} unread` : "Back to chats"}
+          >
             ‹
+            {unreadElsewhere > 0 && (
+              <span className={styles.backBadge} data-testid="back-badge" aria-hidden="true">
+                {unreadElsewhere > 99 ? "99+" : unreadElsewhere}
+              </span>
+            )}
           </button>
         )}
         <div className={styles.chatTitles}>
@@ -342,6 +356,7 @@ function ChatPane({ channel, personas, showBack, onBack, onOpenPersona }: ChatPa
             </button>
           ))}
         </div>
+        {showBack && <ActivityToast personas={personas} />}
       </header>
 
       <MessageList
@@ -352,6 +367,13 @@ function ChatPane({ channel, personas, showBack, onBack, onOpenPersona }: ChatPa
         onOpenPersona={onOpenPersona}
         onRetry={retry}
         onDiscard={discard}
+        emptyText={
+          channel.kind === "host"
+            ? "Nothing from the Host yet. Your score lands here after each vote."
+            : chatOpen && room.phase !== "finished"
+              ? "No messages yet. Say hello, in character."
+              : "No messages here."
+        }
       />
       <TypingLine channelId={channel.id} personas={personas} />
       {channel.kind === "host" ? (

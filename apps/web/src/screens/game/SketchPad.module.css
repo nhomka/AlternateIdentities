@@ -211,8 +211,10 @@
 @media (max-width: 720px) {
   .pad {
     width: 100vw;
-    height: 100dvh;
-    padding: var(--space-3);
+    height: var(--app-height, 100dvh);
+    /* Full screen on phones: keep the footer off the gesture bar and away from notches (ADR 0008 §6). */
+    padding: max(var(--space-3), env(safe-area-inset-top)) max(var(--space-3), env(safe-area-inset-right))
+      max(var(--space-3), env(safe-area-inset-bottom)) max(var(--space-3), env(safe-area-inset-left));
     border-radius: 0;
   }
 

@@ -1169,6 +1169,19 @@ export class RoomCore {
           at,
         });
       },
+      postAutoTextAs: (personaId, text, at) => {
+        const general = this.generalChannel();
+        if (!general) return;
+        this.postMessage(fx, {
+          id: randomId(),
+          channelId: general.id,
+          sender: { personaId },
+          kind: "text",
+          text,
+          auto: true,
+          at,
+        });
+      },
       mediaUrl: (file) => mediaUrl(this.state.code, file),
       deleteMedia: (file) => {
         fx.deleteMedia.push(file);

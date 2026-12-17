@@ -1,5 +1,14 @@
 import { expect, type Page, test } from "@playwright/test";
-import { buildPersona, castVote, confirmDialog, openChat, pinFriend, roomWith, takeCard } from "./helpers";
+import {
+  buildPersona,
+  castVote,
+  confirmDialog,
+  dragFriend,
+  openChat,
+  pinFriend,
+  roomWith,
+  takeCard,
+} from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -29,9 +38,16 @@ test("a full game: prompts, two votes, private results, and the reveal", async (
   const [host, ben, cai] = pages as [Page, Page, Page];
 
   // Settings: 2 rounds; results private (the default).
+  // They live behind a short summary (ADR 0008 §8): the host changes them in a dialog, others can look.
+  await expect(host.getByTestId("settings-summary")).toContainText("3 rounds");
+  await host.getByRole("button", { name: "Change settings" }).click();
   await host.getByLabel("Rounds").selectOption("2");
+  await host.getByRole("button", { name: "Done" }).click();
+  await expect(ben.getByTestId("settings-summary")).toContainText("2 rounds");
+  await ben.getByRole("button", { name: "See settings" }).click();
   await expect(ben.getByLabel("Rounds")).toHaveValue("2");
   await expect(ben.getByLabel("Rounds")).toBeDisabled();
+  await ben.getByRole("button", { name: "Done" }).click();
   await begin(pages);
 
   for (const p of pages) await expectBanner(p, "Let the chatting begin");
@@ -44,6 +60,7 @@ test("a full game: prompts, two votes, private results, and the reveal", async (
   const composer = ben.getByLabel("Message", { exact: true });
   await composer.fill("Collecting rent, obvi");
   await host.getByRole("button", { name: "Host tools" }).click();
+  await host.getByRole("button", { name: /^Send a prompt/ }).click();
   await host.getByLabel("Custom prompt").fill("Describe your ideal Sunday");
   await host.getByRole("button", { name: "Send", exact: true }).last().click();
   for (const p of pages) await expectBanner(p, "Describe your ideal Sunday");
@@ -83,11 +100,26 @@ test("a full game: prompts, two votes, private results, and the reveal", async (
   await pinFriend(ben, "Grandma", "Hana");
   await expect(ben.getByRole("button", { name: "Moth: nobody yet", exact: true })).toBeVisible();
   await expect(ben.getByTestId("pin-count")).toHaveText("1 of 2 pinned");
-  // Tapping a placed pin picks it up again, ready to go elsewhere.
+  // Tapping placed pins takes them off, one by one, without holding anyone (ADR 0008 §9): pin
+  // Hana and Cai, tap Hana's pin, tap Cai's pin, and both personas are empty (Hana never lands on Moth).
+  await pinFriend(ben, "Moth", "Cai");
   await ben.getByRole("button", { name: "Grandma: Hana", exact: true }).click();
-  await expect(ben.getByTestId("friend").filter({ hasText: "Hana" })).toHaveAttribute("aria-pressed", "true");
-  await ben.getByRole("button", { name: "Pin Hana on Grandma", exact: true }).click();
-  await castVote(ben, { Moth: "Cai" });
+  await expect(ben.getByTestId("friend").filter({ hasText: "Hana" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await ben.getByRole("button", { name: "Moth: Cai", exact: true }).click();
+  await expect(ben.getByRole("button", { name: "Moth: nobody yet", exact: true })).toBeVisible();
+  await expect(ben.getByRole("button", { name: "Grandma: nobody yet", exact: true })).toBeVisible();
+  await expect(ben.getByTestId("pin-count")).toHaveText("0 of 2 pinned");
+  // Dragging works with a finger as well as a mouse (ADR 0008 §5).
+  await dragFriend(ben, "Hana", "Grandma", true);
+  await expect(ben.getByRole("button", { name: "Grandma: Hana", exact: true })).toBeVisible();
+  await dragFriend(ben, "Cai", "Moth", false);
+  await expect(ben.getByRole("button", { name: "Moth: Cai", exact: true })).toBeVisible();
+  await expect(ben.getByTestId("friend").filter({ hasText: "Cai" })).toHaveAttribute("aria-pressed", "false");
+  await ben.getByRole("button", { name: /Lock in my guesses|Update my guesses/ }).click();
+  await ben.getByTestId("vote-status").getByText("Your guesses are locked in").waitFor();
   // Cai makes one (wrong) pick and never submits: it's saved on the server and still counts (ADR 0005).
   const first = (await cai
     .getByTestId("vote-card")

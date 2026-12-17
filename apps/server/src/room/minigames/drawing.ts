@@ -12,6 +12,9 @@ import type { Minigame, MinigameContext } from "./types";
 
 export type DrawingRecord = Extract<MinigameRecord, { kind: "drawing" }>;
 
+/** Posted for a persona that sent no drawing when others did (ADR 0008 §7). */
+export const NO_DRAWING_TEXT = "(was too busy to draw)";
+
 export interface DrawingConfig {
   prompt: string;
   seconds: number;
@@ -49,18 +52,22 @@ export const drawing: Minigame<DrawingConfig, DrawingRecord> & {
   },
 
   finish(ctx, state) {
-    const entries = ctx
-      .activePersonas()
-      .flatMap((p) => (state.submissions[p.id] ? [[p.id, state.submissions[p.id] as string] as const] : []));
-    if (entries.length === 0) {
+    const personas = ctx.activePersonas();
+    const sent = personas.filter((p) => state.submissions[p.id]).length;
+    if (sent === 0) {
       ctx.hostPost(`Time's up! Nobody sent a drawing for "${state.prompt}"`, "drawing");
       return;
     }
     ctx.hostPost(`Gallery: ${state.prompt}`, "drawing");
     // One timestamp for the whole gallery, in name order: send order and timing stay hidden.
+    // Anyone who sent nothing gets an automatic line in their place (ADR 0008 §7).
     const at = ctx.now();
-    for (const [personaId, file] of entries) ctx.postImageAs(personaId, ctx.mediaUrl(file), at);
-    ctx.announce({ kind: "gallery", prompt: state.prompt, count: entries.length });
+    for (const p of personas) {
+      const file = state.submissions[p.id];
+      if (file) ctx.postImageAs(p.id, ctx.mediaUrl(file), at);
+      else ctx.postAutoTextAs(p.id, NO_DRAWING_TEXT, at);
+    }
+    ctx.announce({ kind: "gallery", prompt: state.prompt, count: sent });
   },
 
   dropPersona(ctx, state, personaId) {

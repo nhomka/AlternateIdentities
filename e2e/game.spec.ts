@@ -90,12 +90,26 @@ test("chat: general messages, private side chats, typing, and images", async ({ 
   await cai.getByRole("button", { name: "Message privately" }).click();
   await expect(cai.getByTestId("chat-title")).toHaveText("The Landlord");
   await say(cai, "I know it's you.");
-  await showList(ben);
-  await expect(ben.getByTestId("channel").filter({ hasText: "Grandma" })).toContainText("1");
-  await openChat(ben, "Grandma");
+  if (test.info().project.name === "mobile") {
+    // On a phone Ben is inside General, so the chat list's badges are hidden: a toast and the
+    // back button say there's something new elsewhere (ADR 0008 §2), without moving focus.
+    await expect(ben.getByTestId("activity-toast")).toContainText("Grandma");
+    await expect(ben.getByTestId("back-badge")).toHaveText("1");
+    await ben.getByTestId("activity-toast").getByRole("button", { name: "Open" }).click();
+    await expect(ben.getByTestId("chat-title")).toHaveText("Grandma");
+  } else {
+    await showList(ben);
+    await expect(ben.getByTestId("channel").filter({ hasText: "Grandma" })).toContainText("1");
+    await openChat(ben, "Grandma");
+  }
   await expect(ben.getByTestId("message").last()).toContainText("I know it's you.");
   await showList(host);
   await expect(host.getByTestId("channel")).toHaveText([/Host/, /General chat/]);
+  // Nobody posts in the Host chat, so its empty state doesn't invite you to (ADR 0008 §3).
+  await openChat(host, "Host");
+  await expect(host.getByTestId("empty-chat")).toHaveText(
+    "Nothing from the Host yet. Your score lands here after each vote.",
+  );
 
   // Image messages land in the chat, served from our media route.
   const jpeg = await makeJpeg(ben, "#5b7fd1");

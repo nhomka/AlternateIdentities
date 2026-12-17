@@ -1,18 +1,20 @@
-/* The persona trading card (ADR 0006 §5). The frame color comes from the persona. */
+/*
+ * The persona trading card (ADR 0006 §5). `--persona` is the persona's color: a thin frame and a
+ * muted wash behind the picture, so the card doesn't shout against the dark page (ADR 0008 §4).
+ */
 .card {
   width: 100%;
   max-width: 360px;
   margin: 0 auto;
-  padding: 10px;
+  border: 3px solid var(--persona);
   border-radius: var(--radius-card);
+  overflow: hidden;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
 }
 
 .inner {
   display: flex;
   flex-direction: column;
-  border-radius: 14px;
-  overflow: hidden;
   background: var(--surface);
   color: var(--text);
 }
@@ -56,6 +58,7 @@
   margin: 0 10px;
   padding: var(--space-4);
   border-radius: 10px;
+  background: color-mix(in srgb, var(--persona) 30%, var(--surface));
 }
 
 .facts {

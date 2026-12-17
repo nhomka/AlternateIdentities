@@ -2,7 +2,7 @@ import { LIMITS } from "@ai/shared";
 import { useState } from "react";
 import { Button } from "../components/Button";
 import { askConfirm } from "../components/ConfirmDialog";
-import { HostSettings } from "../components/HostSettings";
+import { SettingsSummary } from "../components/HostSettings";
 import { PlayerPill } from "../components/PlayerPill";
 import { useRoom, useSelf } from "../lib/roomStore";
 import { navigate } from "../lib/router";
@@ -145,7 +145,7 @@ export function Lobby() {
         {isHost ? (
           <div className={styles.hostPanel}>
             <p className={styles.sectionLabel}>Host controls</p>
-            <HostSettings settings={room.settings} editable />
+            <SettingsSummary settings={room.settings} editable />
             <Button size="lg" disabled={!enough} onClick={startGame}>
               Start game
             </Button>
@@ -160,7 +160,7 @@ export function Lobby() {
             <p className={styles.hint}>The host will start the game when everyone's here.</p>
             <div className={styles.hostPanel}>
               <p className={styles.sectionLabel}>Room settings</p>
-              <HostSettings settings={room.settings} editable={false} />
+              <SettingsSummary settings={room.settings} editable={false} />
             </div>
           </>
         )}
