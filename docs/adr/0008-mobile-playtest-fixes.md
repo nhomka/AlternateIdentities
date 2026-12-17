@@ -1,6 +1,6 @@
 # ADR 0008: Mobile playtest fixes (Milestone 8)
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-17; owner approved the plan with the playful drawing line, Q1; implemented in PR #40)
 - **Date:** 2026-12-17
 - **Deciders:** project owner (review/approve), Claude (author)
 - **Builds on:** ADR 0003 (Host channel, takeovers), ADR 0005 (saved picks), ADR 0006 (trading cards, pin-a-friend board), ADR 0007 (drawing round)
@@ -21,7 +21,7 @@ The second playtest (Dec 17) was mostly on phones. The owner sent nine notes, tw
 
 Only §7 touches the server. Nothing here sends new data to clients, so the secrecy rules are unchanged; §2 and §7 are checked against them below.
 
-## Decision (proposed)
+## Decision
 
 ### 1. The keyboard doesn't push the game off screen
 
@@ -34,7 +34,7 @@ Only §7 touches the server. Nothing here sends new data to clients, so the secr
 On phones the chat list is hidden while a chat is open, so the unread badges there are invisible. Two client-only additions:
 
 - **Back button badge.** The "‹" back button shows a dot with the number of unread messages in your other chats.
-- **A small toast** at the top of the open chat, for 4 seconds, that never takes focus (the composer and keyboard stay put): "New message in _Private · Velvet, Ox_" or "_Velvet_ started a private chat with you", with an **Open** button. One toast at a time; a newer one replaces it. Messages from the Host in General (prompts) already have their banner and don't toast.
+- **A small toast** at the top of the open chat, for 4 seconds, that floats over the messages and never takes focus (the composer and keyboard stay put): "New message in _Private · Velvet, Ox_" or "New private chat with _Velvet, Ox_", with an **Open** button. One toast at a time; a newer one replaces it. Host messages (prompts, results) already have their banners and cards and don't toast. The toast doesn't say who started a chat: the protocol doesn't carry a chat's creator, and the members are enough.
 
 On tablet/desktop the sidebar is always visible with its badges, so no toast there.
 
@@ -68,13 +68,13 @@ The board's drag moves from HTML drag-and-drop (mouse only on most phones) to po
 
 ### 6. Nothing sits under the phone's edges
 
-Full-screen views add the safe-area insets (`env(safe-area-inset-*)`, already enabled by `viewport-fit=cover`) to their padding: the sketch pad (all sides), the chat composer (bottom), the game bar (top, sides) and full-screen dialogs. The e2e mobile project gets a check that the pad's Send button and status text are inside the viewport.
+Full-screen views add the safe-area insets (`env(safe-area-inset-*)`, already enabled by `viewport-fit=cover`) to their padding: the whole game screen (all sides, which covers the game bar, the composer and the vote tray), the sketch pad (all sides), the lobby and setup pages, and dialogs. Playwright can't emulate insets, so this is checked on a real phone at the next playtest.
 
 ### 7. A line for players who sent no drawing
 
 When the gallery goes up, every persona still in the game that sent nothing gets a short **text message from their persona**, placed in the gallery's name order with the gallery's single timestamp, so it reads like part of the gallery:
 
-> _(didn't finish a drawing in time)_
+> _(was too busy to draw)_
 
 It is marked as automatic (`auto: true` on the message), and the client shows it in italics, dimmed, so nobody thinks the player typed it. If nobody sent anything, the Host's existing "Time's up! Nobody sent a drawing" line stays and no per-persona lines are posted.
 
@@ -101,7 +101,7 @@ The hint under the board changes to "Tap a friend, then a persona. Tap a pin to 
 - The trading-card change alters the look ADR 0006 chose; screenshots in the PR show both.
 - E2E tests that use `dragTo` on the vote board change to the new pointer drag (Playwright's mouse moves drive pointer events), and a mobile test drags with touch.
 
-## Questions for the owner
+## Owner answers (2026-12-17)
 
-1. §7 wording: "(didn't finish a drawing in time)", or something more playful in the game's voice, such as "(was too busy to draw)"?
-2. §4: is a thin colored border plus a muted picture panel the right amount of calm, or should the frame go neutral and the color live only in the picture panel?
+1. §7 wording: the playful line, "(was too busy to draw)".
+2. §4: approved as proposed (thin colored border, muted picture panel); revisit after the playtest if needed.

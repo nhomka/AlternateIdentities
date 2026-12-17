@@ -1,12 +1,80 @@
-import { DRAWING_OPTIONS, type DrawingRound, LIMITS, type RoomSettings, TIMER_OPTIONS } from "@ai/shared";
+import {
+  DEFAULT_SETTINGS,
+  DRAWING_OPTIONS,
+  type DrawingRound,
+  LIMITS,
+  type RoomSettings,
+  TIMER_OPTIONS,
+} from "@ai/shared";
+import { useState } from "react";
 import { useRoom } from "../lib/roomStore";
+import { Button } from "./Button";
 import styles from "./HostSettings.module.css";
+import { Modal } from "./Modal";
 import { Toggle } from "./Toggle";
 
 const ROUNDS = Array.from(
   { length: LIMITS.maxRounds - LIMITS.minRounds + 1 },
   (_, i) => LIMITS.minRounds + i,
 );
+
+/**
+ * The settings as one short card (ADR 0008 §8), so they don't crowd the lobby and setup screens.
+ * "Change settings" (host) or "See settings" (everyone else) opens the full list in a dialog.
+ */
+export function SettingsSummary({ settings, editable }: { settings: RoomSettings; editable: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={styles.summary}>
+      <ul className={styles.summaryList} aria-label="Game settings" data-testid="settings-summary">
+        {summarize(settings).map((line) => (
+          <li key={line} className={styles.summaryItem}>
+            {line}
+          </li>
+        ))}
+      </ul>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
+        {editable ? "Change settings" : "See settings"}
+      </Button>
+      {open && (
+        <Modal title="Game settings" onClose={() => setOpen(false)} wide>
+          <div className={styles.dialogBody}>
+            <HostSettings settings={settings} editable={editable} />
+            <Button onClick={() => setOpen(false)}>Done</Button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+/** The settings in a few words each. Toggles show only when they differ from the default. */
+export function summarize(s: RoomSettings): string[] {
+  const lines = [
+    `${s.rounds} ${s.rounds === 1 ? "round" : "rounds"}`,
+    s.roundTimerMinutes === null ? "Host opens each vote" : `${s.roundTimerMinutes} min chat`,
+    s.voteTimerMinutes === null ? "Host closes each vote" : `${s.voteTimerMinutes} min vote`,
+  ];
+  if (s.autoPromptMinutes !== null) lines.push(`Prompts every ${s.autoPromptMinutes} min`);
+  const drawing = drawingRoundsOf(s);
+  lines.push(drawing.length === 0 ? "No drawing rounds" : `Drawing: ${drawing.join(", ")}`);
+  if (s.publicResults !== DEFAULT_SETTINGS.publicResults)
+    lines.push(s.publicResults ? "Results shown to everyone" : "Results private");
+  if (s.typingIndicators !== DEFAULT_SETTINGS.typingIndicators)
+    lines.push(s.typingIndicators ? "Typing indicators" : "No typing indicators");
+  if (s.allowKickInGame !== DEFAULT_SETTINGS.allowKickInGame)
+    lines.push(s.allowKickInGame ? "Host can remove players" : "No removals mid-game");
+  return lines;
+}
+
+/** The scheduled drawing rounds that will actually happen, in order ("round 1", "final round"). */
+function drawingRoundsOf(s: RoomSettings): string[] {
+  const rounds = s.drawingRounds
+    .filter((r): r is number => typeof r === "number" && r < s.rounds)
+    .sort((a, b) => a - b)
+    .map((r) => `round ${r}`);
+  return s.drawingRounds.includes("final") ? [...rounds, "final round"] : rounds;
+}
 
 /** Room settings. Everyone sees them; only the host can change them, and not once play begins. */
 export function HostSettings({ settings, editable }: { settings: RoomSettings; editable: boolean }) {

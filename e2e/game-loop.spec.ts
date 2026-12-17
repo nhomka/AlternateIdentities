@@ -38,9 +38,16 @@ test("a full game: prompts, two votes, private results, and the reveal", async (
   const [host, ben, cai] = pages as [Page, Page, Page];
 
   // Settings: 2 rounds; results private (the default).
+  // They live behind a short summary (ADR 0008 §8): the host changes them in a dialog, others can look.
+  await expect(host.getByTestId("settings-summary")).toContainText("3 rounds");
+  await host.getByRole("button", { name: "Change settings" }).click();
   await host.getByLabel("Rounds").selectOption("2");
+  await host.getByRole("button", { name: "Done" }).click();
+  await expect(ben.getByTestId("settings-summary")).toContainText("2 rounds");
+  await ben.getByRole("button", { name: "See settings" }).click();
   await expect(ben.getByLabel("Rounds")).toHaveValue("2");
   await expect(ben.getByLabel("Rounds")).toBeDisabled();
+  await ben.getByRole("button", { name: "Done" }).click();
   await begin(pages);
 
   for (const p of pages) await expectBanner(p, "Let the chatting begin");
@@ -53,6 +60,7 @@ test("a full game: prompts, two votes, private results, and the reveal", async (
   const composer = ben.getByLabel("Message", { exact: true });
   await composer.fill("Collecting rent, obvi");
   await host.getByRole("button", { name: "Host tools" }).click();
+  await host.getByRole("button", { name: /^Send a prompt/ }).click();
   await host.getByLabel("Custom prompt").fill("Describe your ideal Sunday");
   await host.getByRole("button", { name: "Send", exact: true }).last().click();
   for (const p of pages) await expectBanner(p, "Describe your ideal Sunday");

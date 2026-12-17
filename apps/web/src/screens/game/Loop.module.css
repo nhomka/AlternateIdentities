@@ -145,6 +145,93 @@
   font-size: 20px;
 }
 
+/* ---------- host tools menu (ADR 0008 §8) ---------- */
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-4) 0 0;
+  border-top: 1px solid var(--rule);
+  list-style: none;
+}
+
+.menuRow,
+.menuStatus {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border: none;
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+.menuRow {
+  cursor: pointer;
+}
+
+.menuRow:hover {
+  background: var(--surface-hover);
+}
+
+.menuText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.menuTitle {
+  font-weight: 600;
+}
+
+.menuHint {
+  color: var(--text-dim);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.menuChevron {
+  flex: none;
+  color: var(--text-dim);
+  font-size: 24px;
+  line-height: 1;
+}
+
+.subView,
+.subBody {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.subHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.subBack {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
 .panelRow {
   display: flex;
   flex-wrap: wrap;

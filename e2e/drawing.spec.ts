@@ -22,11 +22,16 @@ test("a drawing round: sketch pad, a resend, auto-send at the buzzer, and the ga
   const [host, ben, cai] = pages as [Page, Page, Page];
 
   // The schedule (owner Q3): one drawing round in the final round by default.
+  await expect(host.getByTestId("settings-summary")).toContainText("Drawing: final round");
+  await host.getByRole("button", { name: "Change settings" }).click();
   await host.getByLabel("Rounds").selectOption("1");
   await expect(host.getByRole("button", { name: "Final round" })).toHaveAttribute("aria-pressed", "true");
   await host.getByLabel("Time to draw").selectOption("60");
+  await host.getByRole("button", { name: "Done" }).click();
+  await ben.getByRole("button", { name: "See settings" }).click();
   await expect(ben.getByLabel("Time to draw")).toHaveValue("60");
   await expect(ben.getByRole("button", { name: "Final round" })).toBeDisabled();
+  await ben.getByRole("button", { name: "Done" }).click();
 
   await host.getByRole("button", { name: "Start game" }).click();
   await confirmDialog(host, "Start game");
@@ -40,6 +45,7 @@ test("a drawing round: sketch pad, a resend, auto-send at the buzzer, and the ga
 
   // The host also starts one by hand, with their own prompt.
   await host.getByRole("button", { name: "Host tools" }).click();
+  await host.getByRole("button", { name: /^Start a drawing round/ }).click();
   await host.getByRole("button", { name: "90 s" }).click();
   await host.getByLabel("Custom drawing prompt").fill("Draw your persona's spoon");
   await host.getByTestId("host-drawing").locator("form").getByRole("button", { name: "Start" }).click();

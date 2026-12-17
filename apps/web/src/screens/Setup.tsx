@@ -2,7 +2,7 @@ import { LIMITS, PERSONA_COLORS, type PersonaFields } from "@ai/shared";
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from "react";
 import { Button } from "../components/Button";
 import { askConfirm } from "../components/ConfirmDialog";
-import { HostSettings } from "../components/HostSettings";
+import { SettingsSummary } from "../components/HostSettings";
 import { PlayerPill } from "../components/PlayerPill";
 import { ProfileCard } from "../components/ProfileCard";
 import { uploadPersonaAvatar } from "../lib/api";
@@ -288,7 +288,7 @@ export function Setup() {
 
         <div className={styles.hostPanel}>
           <p className={styles.sectionLabel}>{isHost ? "Host controls" : "Room settings"}</p>
-          <HostSettings settings={room.settings} editable={isHost} />
+          <SettingsSummary settings={room.settings} editable={isHost} />
           {isHost && (
             <>
               <Button size="lg" disabled={!allReady} onClick={() => send({ type: "beginGame" })}>
