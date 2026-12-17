@@ -17,6 +17,8 @@ export interface MinigameContext {
   hostPost(text: string, tag: HostTag): void;
   /** An image message in General from a persona, with the given timestamp. */
   postImageAs(personaId: string, imageUrl: string, at: number): void;
+  /** An automatic text message in General from a persona (`auto: true`), with the given timestamp. */
+  postAutoTextAs(personaId: string, text: string, at: number): void;
   /** Public URL of a stored media file. */
   mediaUrl(file: string): string;
   deleteMedia(file: string): void;

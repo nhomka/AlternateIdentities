@@ -135,6 +135,42 @@ export async function pinFriend(page: Page, persona: string, player: string): Pr
 }
 
 /**
+ * Drags a friend's chip from the tray onto a persona (ADR 0008 §5). `touch` drives real touch
+ * events through the Chrome DevTools Protocol, as a finger on a phone would; otherwise the mouse.
+ */
+export async function dragFriend(page: Page, player: string, persona: string, touch: boolean): Promise<void> {
+  const from = await page.getByTestId("friend").filter({ hasText: player }).boundingBox();
+  const card = page.getByTestId("vote-card").filter({ has: page.getByRole("heading", { name: persona }) });
+  await card.scrollIntoViewIfNeeded();
+  const to = await card.getByTestId("slot").boundingBox();
+  if (!from || !to) throw new Error("drag target not on screen");
+  const start = { x: from.x + from.width / 2, y: from.y + from.height / 2 };
+  const end = { x: to.x + to.width / 2, y: to.y + to.height / 2 };
+  const steps = 8;
+  const at = (i: number) => ({
+    x: start.x + ((end.x - start.x) * i) / steps,
+    y: start.y + ((end.y - start.y) * i) / steps,
+  });
+  if (!touch) {
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    for (let i = 1; i <= steps; i++) await page.mouse.move(at(i).x, at(i).y);
+    await page.mouse.up();
+    return;
+  }
+  const cdp = await page.context().newCDPSession(page);
+  const touchAt = (type: string, p: { x: number; y: number }) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x: Math.round(p.x), y: Math.round(p.y) }],
+    });
+  await touchAt("touchStart", start);
+  for (let i = 1; i <= steps; i++) await touchAt("touchMove", at(i));
+  await touchAt("touchEnd", end);
+  await cdp.detach();
+}
+
+/**
  * Pins every pick (persona name → player name) on the vote board and locks them in.
  * `last`: this is the final ballot, so the vote closes instead of confirming.
  */

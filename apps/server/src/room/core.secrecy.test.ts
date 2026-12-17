@@ -354,13 +354,26 @@ describe("secrecy", () => {
       for (const m of Harness.of(conn, "myDrawing")) {
         expect(ownerOf.get(m.url.split("/").pop() as string)).toBe(s);
       }
+      // The gallery: every drawing, plus an automatic line for anyone who sent none (ADR 0008 §7).
       const gallery = conn.inbox
         .slice(galleryAt + 1)
-        .filter((m) => m.type === "message" && m.message.kind === "image" && m.message.channelId === general)
+        .filter(
+          (m) =>
+            m.type === "message" &&
+            m.message.channelId === general &&
+            (m.message.kind === "image" || m.message.auto === true),
+        )
         .map((m) => (m as Extract<ServerMessage, { type: "message" }>).message);
       // Dee's first drawing was replaced; Cai sent nothing.
-      expect(gallery.map((m) => m.imageUrl?.split("/").pop()).sort()).toEqual(
-        ["draw-ben-1.jpg", "draw-dee-2.jpg", "draw-eli-1.jpg", "draw-hana-1.jpg"].sort(),
+      expect(
+        gallery
+          .filter((m) => m.kind === "image")
+          .map((m) => m.imageUrl?.split("/").pop())
+          .sort(),
+      ).toEqual(["draw-ben-1.jpg", "draw-dee-2.jpg", "draw-eli-1.jpg", "draw-hana-1.jpg"].sort());
+      const cai = seats[2] as Seat;
+      expect(gallery.filter((m) => m.auto).map((m) => (m.sender as { personaId: string }).personaId)).toEqual(
+        [cai.personaId],
       );
       const problem = galleryProblem(
         gallery.map((m) => ({

@@ -39,6 +39,12 @@ const TYPING_SEND_INTERVAL_MS = 1500;
 /** Errors that mean "your last message didn't go through". */
 const POST_ERRORS: ErrorCode[] = ["rate_limited", "invalid_text", "unknown_channel", "removed", "room_limit"];
 
+export interface Activity {
+  id: number;
+  kind: "message" | "newChat";
+  channelId: string;
+}
+
 interface RoomStore {
   code: string | null;
   status: ConnectionStatus;
@@ -61,6 +67,11 @@ interface RoomStore {
   unread: Record<string, number>;
   /** The channel on screen, or null (e.g. the chat list on phones). */
   activeChannelId: string | null;
+  /**
+   * The latest thing that happened in a chat you're not looking at: someone wrote there, or
+   * started a private chat with you. Shown as a toast on phones (ADR 0008 §2). `id` changes each time.
+   */
+  activity: Activity | null;
 
   // --- game loop ---
   /** Your own ballot for the current round, as the server holds it (null = not voted yet). */
@@ -99,6 +110,7 @@ interface RoomStore {
   /** Opens a side chat with these personas (reuses an existing one with the same members). */
   openSideChat(memberPersonaIds: string[]): void;
   setActiveChannel(channelId: string | null): void;
+  dismissActivity(): void;
   dismissTakeover(): void;
   dismissBanner(): void;
 }
@@ -106,6 +118,7 @@ interface RoomStore {
 let socket: PartySocket | null = null;
 let photoAfterJoin: Blob | null = null;
 let sideChatReq: string | null = null;
+let activitySeq = 0;
 const lastTypingSent = new Map<string, number>();
 
 // Which reveal cards you've flipped, remembered per room on this device (a reload keeps them).
@@ -140,6 +153,7 @@ const emptyChat = {
   typing: {} as Record<string, Record<string, number>>,
   unread: {} as Record<string, number>,
   activeChannelId: null as string | null,
+  activity: null as Activity | null,
   myVote: null as { round: number; guesses: Ballot; submitted: boolean } | null,
   myDrawingUrl: null as string | null,
   takeovers: [] as Takeover[],
@@ -252,7 +266,10 @@ export const useRoom = create<RoomStore>((set, get) => ({
               const { [m.sender.personaId]: _, ...rest } = typing[m.channelId] as Record<string, number>;
               typing[m.channelId] = rest;
             }
+            // Host posts have their own banners and cards; only personas' messages toast.
+            const toast = !counts && "personaId" in m.sender;
             return {
+              activity: toast ? { id: ++activitySeq, kind: "message", channelId: m.channelId } : s.activity,
               messages: { ...s.messages, [m.channelId]: [...(s.messages[m.channelId] ?? []), m] },
               pending: msg.clientMsgId
                 ? s.pending.filter((p) => p.clientMsgId !== msg.clientMsgId)
@@ -273,6 +290,9 @@ export const useRoom = create<RoomStore>((set, get) => ({
           if (msg.clientReqId && msg.clientReqId === sideChatReq) {
             sideChatReq = null;
             get().setActiveChannel(msg.channel.id);
+          } else if (!msg.clientReqId && msg.channel.kind === "side") {
+            // Someone else started a private chat with you.
+            set({ activity: { id: ++activitySeq, kind: "newChat", channelId: msg.channel.id } });
           }
           break;
         }
@@ -407,7 +427,12 @@ export const useRoom = create<RoomStore>((set, get) => ({
     set((s) => ({
       activeChannelId: channelId,
       unread: channelId ? { ...s.unread, [channelId]: 0 } : s.unread,
+      activity: s.activity?.channelId === channelId ? null : s.activity,
     }));
+  },
+
+  dismissActivity() {
+    set({ activity: null });
   },
 }));
 

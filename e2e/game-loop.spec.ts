@@ -1,5 +1,14 @@
 import { expect, type Page, test } from "@playwright/test";
-import { buildPersona, castVote, confirmDialog, openChat, pinFriend, roomWith, takeCard } from "./helpers";
+import {
+  buildPersona,
+  castVote,
+  confirmDialog,
+  dragFriend,
+  openChat,
+  pinFriend,
+  roomWith,
+  takeCard,
+} from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -95,7 +104,14 @@ test("a full game: prompts, two votes, private results, and the reveal", async (
   await expect(ben.getByRole("button", { name: "Moth: nobody yet", exact: true })).toBeVisible();
   await expect(ben.getByRole("button", { name: "Grandma: nobody yet", exact: true })).toBeVisible();
   await expect(ben.getByTestId("pin-count")).toHaveText("0 of 2 pinned");
-  await castVote(ben, { Grandma: "Hana", Moth: "Cai" });
+  // Dragging works with a finger as well as a mouse (ADR 0008 §5).
+  await dragFriend(ben, "Hana", "Grandma", true);
+  await expect(ben.getByRole("button", { name: "Grandma: Hana", exact: true })).toBeVisible();
+  await dragFriend(ben, "Cai", "Moth", false);
+  await expect(ben.getByRole("button", { name: "Moth: Cai", exact: true })).toBeVisible();
+  await expect(ben.getByTestId("friend").filter({ hasText: "Cai" })).toHaveAttribute("aria-pressed", "false");
+  await ben.getByRole("button", { name: /Lock in my guesses|Update my guesses/ }).click();
+  await ben.getByTestId("vote-status").getByText("Your guesses are locked in").waitFor();
   // Cai makes one (wrong) pick and never submits: it's saved on the server and still counts (ADR 0005).
   const first = (await cai
     .getByTestId("vote-card")

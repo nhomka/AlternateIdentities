@@ -300,6 +300,8 @@ export interface ChatMessage {
   kind: "text" | "image";
   text?: string;
   imageUrl?: string;
+  /** Posted by the game on the persona's behalf, not typed by them (a missed drawing, ADR 0008 §7). */
+  auto?: true;
   /** Server time, ms since epoch. */
   at: number;
 }

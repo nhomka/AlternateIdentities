@@ -160,7 +160,12 @@ export function MessageList({
                   />
                 </a>
               ) : (
-                <p className={styles.text}>{richText(m.text ?? "")}</p>
+                <p
+                  className={`${styles.text} ${m.auto ? styles.autoText : ""}`}
+                  data-auto={m.auto || undefined}
+                >
+                  {m.auto ? m.text : richText(m.text ?? "")}
+                </p>
               )}
             </div>
           </div>

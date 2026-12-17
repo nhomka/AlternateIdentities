@@ -1,5 +1,5 @@
 import type { PersonaFields } from "@ai/shared";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { formatSerial } from "../lib/persona";
 import { Avatar } from "./Avatar";
 import styles from "./ProfileCard.module.css";
@@ -17,8 +17,8 @@ interface Props {
 }
 
 /**
- * The persona as a trading card (ADR 0006 §5): a frame in the persona's color, the name and serial,
- * the picture on its color, a 2×2 grid of facts, and the bio as italic flavor text. Empty fields
+ * The persona as a trading card (ADR 0006 §5, calmed down in ADR 0008 §4): a thin frame in the
+ * persona's color, the name and serial, the picture on a muted wash of that color, a 2×2 grid of facts, and the bio as italic flavor text. Empty fields
  * are left out.
  */
 export function ProfileCard({ persona, avatarUrl, seed, serial, badge, compact = false }: Props) {
@@ -32,7 +32,7 @@ export function ProfileCard({ persona, avatarUrl, seed, serial, badge, compact =
   return (
     <article
       className={`${styles.card} ${compact ? styles.compact : ""}`}
-      style={{ background: persona.color }}
+      style={{ "--persona": persona.color } as CSSProperties}
       data-testid="profile-card"
     >
       <div className={styles.inner}>
@@ -43,7 +43,7 @@ export function ProfileCard({ persona, avatarUrl, seed, serial, badge, compact =
           </span>
         </header>
         {badge && <div className={styles.badge}>{badge}</div>}
-        <div className={styles.art} style={{ background: persona.color }}>
+        <div className={styles.art}>
           <Avatar
             name={name}
             url={avatarUrl}
