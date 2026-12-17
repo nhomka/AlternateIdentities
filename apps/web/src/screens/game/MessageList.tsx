@@ -1,5 +1,5 @@
 import type { ChatMessage, HostTag, PublicPersona } from "@ai/shared";
-import { Fragment, type ReactNode, useLayoutEffect, useRef } from "react";
+import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { Avatar } from "../../components/Avatar";
 import { bubbleStyle } from "../../lib/persona";
 import type { PendingMessage } from "../../lib/roomStore";
@@ -26,6 +26,8 @@ interface Props {
   onOpenPersona: (personaId: string) => void;
   onRetry: (clientMsgId: string) => void;
   onDiscard: (clientMsgId: string) => void;
+  /** What an empty chat says; it depends on whether you can post there (ADR 0008 §3). */
+  emptyText: string;
 }
 
 /** Renders `#hashtags` in the accent color, as on the reference chat screens. */
@@ -52,6 +54,7 @@ export function MessageList({
   onOpenPersona,
   onRetry,
   onDiscard,
+  emptyText,
 }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -63,6 +66,17 @@ export function MessageList({
     const el = scroller.current;
     if (el && stickToBottom.current && count >= 0) el.scrollTop = el.scrollHeight;
   }, [count]);
+
+  // The list shrinks when a phone keyboard opens (ADR 0008 §1): keep the newest message in view.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (stickToBottom.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Images change height when they load: keep following if we were at the bottom.
   function followIfStuck() {
@@ -81,7 +95,9 @@ export function MessageList({
       }}
     >
       {messages.length === 0 && pending.length === 0 && (
-        <p className={styles.emptyChat}>No messages yet. Say hello, in character.</p>
+        <p className={styles.emptyChat} data-testid="empty-chat">
+          {emptyText}
+        </p>
       )}
       {messages.map((m, i) => {
         if ("host" in m.sender) {

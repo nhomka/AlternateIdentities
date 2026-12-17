@@ -352,6 +352,13 @@ function ChatPane({ channel, personas, showBack, onBack, onOpenPersona }: ChatPa
         onOpenPersona={onOpenPersona}
         onRetry={retry}
         onDiscard={discard}
+        emptyText={
+          channel.kind === "host"
+            ? "Nothing from the Host yet. Your score lands here after each vote."
+            : chatOpen && room.phase !== "finished"
+              ? "No messages yet. Say hello, in character."
+              : "No messages here."
+        }
       />
       <TypingLine channelId={channel.id} personas={personas} />
       {channel.kind === "host" ? (

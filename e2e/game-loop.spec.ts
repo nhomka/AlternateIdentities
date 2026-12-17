@@ -83,11 +83,19 @@ test("a full game: prompts, two votes, private results, and the reveal", async (
   await pinFriend(ben, "Grandma", "Hana");
   await expect(ben.getByRole("button", { name: "Moth: nobody yet", exact: true })).toBeVisible();
   await expect(ben.getByTestId("pin-count")).toHaveText("1 of 2 pinned");
-  // Tapping a placed pin picks it up again, ready to go elsewhere.
+  // Tapping placed pins takes them off, one by one, without holding anyone (ADR 0008 §9): pin
+  // Hana and Cai, tap Hana's pin, tap Cai's pin, and both personas are empty (Hana never lands on Moth).
+  await pinFriend(ben, "Moth", "Cai");
   await ben.getByRole("button", { name: "Grandma: Hana", exact: true }).click();
-  await expect(ben.getByTestId("friend").filter({ hasText: "Hana" })).toHaveAttribute("aria-pressed", "true");
-  await ben.getByRole("button", { name: "Pin Hana on Grandma", exact: true }).click();
-  await castVote(ben, { Moth: "Cai" });
+  await expect(ben.getByTestId("friend").filter({ hasText: "Hana" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await ben.getByRole("button", { name: "Moth: Cai", exact: true }).click();
+  await expect(ben.getByRole("button", { name: "Moth: nobody yet", exact: true })).toBeVisible();
+  await expect(ben.getByRole("button", { name: "Grandma: nobody yet", exact: true })).toBeVisible();
+  await expect(ben.getByTestId("pin-count")).toHaveText("0 of 2 pinned");
+  await castVote(ben, { Grandma: "Hana", Moth: "Cai" });
   // Cai makes one (wrong) pick and never submits: it's saved on the server and still counts (ADR 0005).
   const first = (await cai
     .getByTestId("vote-card")

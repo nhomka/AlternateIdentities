@@ -42,11 +42,11 @@ On tablet/desktop the sidebar is always visible with its badges, so no toast the
 
 ### 3. Empty-chat text fits the chat
 
-| Chat          | Empty text                                                       |
-| ------------- | ---------------------------------------------------------------- |
-| Host          | "Nothing from the Host yet. Prompts, results and your score land here." |
-| General / private, chat open | "No messages yet. Say hello, in character." (unchanged) |
-| Any, chat closed or game over | "No messages here."                               |
+| Chat                          | Empty text                                                          |
+| ----------------------------- | ------------------------------------------------------------------- |
+| Host                          | "Nothing from the Host yet. Your score lands here after each vote." |
+| General / private, chat open  | "No messages yet. Say hello, in character." (unchanged)             |
+| Any, chat closed or game over | "No messages here."                                                 |
 
 ### 4. Calmer trading cards
 

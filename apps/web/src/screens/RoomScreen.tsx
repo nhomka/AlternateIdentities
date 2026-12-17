@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Button } from "../components/Button";
 import { type EndReason, useRoom } from "../lib/roomStore";
 import { navigate } from "../lib/router";
+import { useVisualViewportHeight } from "../lib/useVisualViewportHeight";
 import { Game } from "./game/Game";
 import { Lobby } from "./Lobby";
 import { ProfileForm } from "./ProfileForm";
@@ -24,6 +25,9 @@ export function RoomScreen({ code }: { code: string }) {
   const room = useRoom((s) => s.room);
   const selfId = useRoom((s) => s.selfId);
   const ended = useRoom((s) => s.ended);
+
+  const full = (room?.phase === "playing" || room?.phase === "finished") && !!selfId && !ended;
+  useVisualViewportHeight(full);
 
   useEffect(() => {
     connect(code);
@@ -61,9 +65,7 @@ export function RoomScreen({ code }: { code: string }) {
   }
 
   return (
-    <main
-      className={`${styles.page} ${(room?.phase === "playing" || room?.phase === "finished") && selfId && !ended ? styles.full : ""}`}
-    >
+    <main className={`${styles.page} ${full ? styles.full : ""}`}>
       {status === "reconnecting" && !ended && (
         <div className={styles.banner} role="status">
           Connection lost. Reconnecting…

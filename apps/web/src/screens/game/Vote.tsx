@@ -72,19 +72,19 @@ export function Vote({ onViewChat }: { onViewChat: () => void }) {
     setAnnouncement(`${friendById.get(playerId)?.name} pinned on ${personaName(personaId)}.`);
   }
 
-  /** Takes a pin off its persona and holds that friend again. */
-  function pickUp(personaId: string) {
+  /** Takes a pin off its persona: the friend goes back to the tray (not into your hand, ADR 0008 §9). */
+  function unpin(personaId: string) {
     const playerId = ballot[personaId];
     if (!playerId) return;
     const next = { ...draft };
     delete next[personaId];
     save(next);
-    hold(playerId);
+    setAnnouncement(`${friendById.get(playerId)?.name} taken off ${personaName(personaId)}.`);
   }
 
   function onSlot(personaId: string) {
     if (held) pin(personaId, held);
-    else if (ballot[personaId]) pickUp(personaId);
+    else if (ballot[personaId]) unpin(personaId);
     else setAnnouncement("Choose a friend first.");
   }
 
@@ -171,7 +171,7 @@ export function Vote({ onViewChat }: { onViewChat: () => void }) {
           <p className={styles.trayHint}>
             {heldFriend
               ? `Now tap the persona you think ${heldFriend.name} is playing. Esc lets go.`
-              : "Tap a friend, then a persona. Or drag them across."}
+              : "Tap a friend, then a persona. Tap a pin to take it off."}
           </p>
           <ul className={styles.friends} aria-label="Friends">
             {friends.map((p) => {
@@ -253,7 +253,7 @@ function PersonaSlot({
         className={`${styles.slot} ${pinned ? styles.slotPinned : ""}`}
         onClick={onClick}
         aria-label={label}
-        title={pinned && !held ? `Pick ${pinned.name} up again` : undefined}
+        title={pinned && !held ? `Take ${pinned.name} off` : undefined}
         draggable={pinned !== undefined}
         onDragStart={pinned ? (e) => onDragStart(e, pinned.id) : undefined}
         data-testid="slot"
